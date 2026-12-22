@@ -16,13 +16,3 @@ function icon(name, size = 18) {
  };
  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
 }
-function emblem(i) {
- const raven = '<path d="M13 71 31 49 18 55 34 38 23 41Q41 18 65 32L69 36Q87 38 88 50L67 46 77 51 62 51 54 59 57 68 50 63 48 80 42 69 28 82 34 66 19 77 32 57Z"/><path fill="#14243b" d="m44 35 19 3q-7 9-13 1ZM32 44l12-9-5 8zm3 14 14-13-7 11Zm9 6 9-15-3 12Z"/><circle cx="55" cy="39" r="1.8" fill="white"/>';
- const wolf = '<path d="m24 22 18 11 8-3 8 3 18-11-4 22 8 12-8-2 5 11-12-4 2 8-17 13-17-13 2-8-12 4 5-11-8 2 8-12Z"/><path fill="#391e2b" d="m28 28 11 9-7 6Zm44 0L61 37l7 6ZM29 47l16 5 3 11-9-8zm42 0-16 5-3 11 9-8ZM43 66h14l-5 6h-4Zm-7-5 8 9-8-6Zm28 0-8 9 8-6ZM50 36l-4 5 4 8 4-8Z"/>';
- return `<svg viewBox="0 0 100 108" class="emblem" aria-hidden="true" fill="currentColor">
- <g fill="none" stroke="currentColor"><path d="M50 5 89 19 83 66 50 99 17 66 11 19Z" stroke-width="1.6"/>
- <path d="M50 10 84 22 79 64 50 93 21 64 16 22Z" opacity=".62"/>
- <path d="M2 28 10 54 10 66 23 82M98 28 90 54 90 66 77 82"/></g>
- <path d="M50 0 45 9 50 16 55 9ZM50 108 45 98 50 92 55 98ZM6 16l11 4-6 9Zm88 0-11 4 6 9ZM0 40l9 13 3 18Zm100 0-9 13-3 18Z"/>
- ${i ? wolf : raven}</svg>`;
-}

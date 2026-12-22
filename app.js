@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad = i => String(i).padStart(2,"0");
 const date = () => new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo"}).format(new Date());
-const names = ["月夜の荘園","物語の迷宮","夏の蓮池","春のピクニック","ハロウィン","水晶宮","午後の窓辺","星の渦","南の島","占い師と梟"];
+const names = [null,"物語の迷宮","夏の蓮池","春のピクニック","ハロウィン","水晶宮","午後の窓辺","星の渦","南の島","占い師と梟"];
 const maps = ["赤の教会","聖心病院","月の河公園","軍需工場","湖景村","永眠町","中華街","レオの思い出","不帰の森","黄金の石窟","ホワイトサンド精神病院","クレイバーグ競馬場"];
 const sides = ["前半","後半"];
 const tabs = {home:"スコアボード", history:"対戦履歴",stats:"選手成績",rules:"大会ルール"};
@@ -17,7 +17,7 @@ let page = "home", toastTimer, formRev, busy = false;
 const current = () => state.matches[selected ?? state.matches.length-1];
 const team = (m,t) => esc(m.teams[t]);
 const setName = (m,i) => i === m.bo ? "延長戦" : "SET "+pad(i+1);
-const artUrl = i => i ? "./art/"+i+".jpg" : "./manor.png";
+const artUrl = i => "./art/"+i+".jpg";
 const button = (action,text,cls="",attrs="") => `<button type="button" class="${cls}" data-act="${action}" ${attrs}>${text}</button>`;
 const heading = (title,sub,action="") => `<div class="heading"><h2>${title}</h2><span class="en">${sub}</span><i></i>${action}</div>`;
 const chip = s => `<span class="chip ${["進行中","延長戦","判定待ち"].includes(s)?"live":s==="終了"?"final":""}">${esc(s)}</span>`;
@@ -43,13 +43,13 @@ function render(){
  hero.innerHTML = `<div class="wrap intro"><div class="kicker en">IDENTITY V &nbsp; CUSTOM MATCH</div><h1>${esc(state.title)}</h1>
  <div class="meta">${m ? `${icon("date",16)}${esc(m.date.replaceAll("-","."))}<b></b>${icon("swords",17)}BO${m.bo}<b></b>${icon("cup",17)}第${(selected ?? state.matches.length-1)+1}対戦`:"第五人格　コミュニティ大会"}</div></div>`;
  $("#content").innerHTML = page==="rules" ? rules() : page==="stats" ? stats() : page==="history" ? historyPage() : m ? board(m) :
-   `<section class="panel empty lobby"><div class="insignia">${icon("swords",33)}</div><h2>${admin?"最初の対戦を登録":"対戦の準備中です"}</h2>${admin ? `<p>両チームの名前と対戦形式を決めて、試合を始めましょう。</p>${newButton()}`:"運営が対戦を登録すると自動で表示されます。"}</section>`;
+   `<section class="panel empty lobby"><div class="en lobbyLabel">${admin?"MATCH SETUP":"WAITING FOR MATCH"}</div><h2>${admin?"最初の対戦を登録":"対戦の準備中です"}</h2>${admin ? `<p>両チームの名前と対戦形式を決めて、試合を始めましょう。</p>${newButton()}`:"運営が対戦を登録すると自動で表示されます。"}</section>`;
  $("#foot").innerHTML = `<span>第五人格 非公式コミュニティ大会　<a href="https://wiki.biligame.com/dwrg/首页" rel="noreferrer" target="_blank">画像出典　BWIKI 夜莺小姐档案馆 ↗</a></span><span>${cloud ? (online?"接続中・自動更新":"未接続・再接続中"):viewOnly?"観戦専用":"運営用・このブラウザに保存"}${state.updated?"　最終更新 "+new Date(state.updated).toLocaleTimeString("ja-JP"):""}</span>`;
 }
 const newButton = () => button("new",icon("plus")+"対戦を作成","gold");
 function board(m) {
  const r = Score.result(m);
- const side = t => `<div class="team c${t}">${emblem(t)}<div><div class="en">TEAM ${t?"B":"A"}</div><strong>${team(m,t)}</strong></div></div>`;
+ const side = t => `<div class="team c${t}"><div><div class="en">TEAM ${t?"B":"A"}</div><strong>${team(m,t)}</strong></div></div>`;
  const mainAction = admin && (!m.bp||r.judge||r.done) ? r.judge && !r.done ? button("judge","勝者を判定","gold") : r.done ? newButton() : button("input",icon("pencil",16)+"結果を入力","gold") : "";
  const winner = r.done ? `<div class="verdict">${icon("cup")} ${team(m,r.winner)} の勝利　${r.reason} ${r.judge ? esc(m.reason) : ""} ${admin && r.judge?button("judge","変更","text"):""}</div>`:"";
  return `${selected!==null ? '<div class="past">履歴を表示中　'+button("latest","最新の対戦に戻る","text")+'</div>':""}
@@ -62,11 +62,11 @@ function board(m) {
  ${m.bp && r.next>=0 ? draftBoard(m,r.next):""}
  ${heading("セット別結果","SET RESULTS",mainAction)}
  <div class="cards">${r.rows.map((row,i)=>{
-  const s = m.sets[i] || Score.emptySet(), idx=maps.indexOf(s.map);
+  const s = m.sets[i] || Score.emptySet(), mapImage=Catalog.map.find(c=>c.name===s.map);
   const has = row.halves.some(Boolean);
   const scores = [0,1].map(t=>`<div class="breakdown"><strong class="c${t}">${team(m,t)}</strong>${row.halves.map((h,k)=>`<span title="${s.first===k ? t===0?"サバイバー":"ハンター" : t===1?"サバイバー":"ハンター"}">${h?h[t]:"–"}</span>`).join("")}<b class="${row.pts[t]>row.pts[1-t]?"best":""}">${has?row.pts[t]:"–"}</b></div>`).join("");
   return `<button class="setcard ${row.status==="進行中"?"active":""}" data-act="detail" data-i="${i}">
-  <div class="scene map${idx>=0 && idx<3?idx:"X"}" style="${imageFor(s.map)?`background-image:url(${imageFor(s.map).src})`:""}"><div class="en">${setName(m,i)}</div>${chip(row.status)}<h3>${esc(s.map||"マップ未定")}</h3></div>
+  <div class="scene" style="${mapImage?`background-image:url(${mapImage.src})`:""}"><div class="en">${setName(m,i)}</div>${chip(row.status)}<h3>${esc(s.map||"マップ未定")}</h3></div>
   <div class="lines"><div class="breakdown labels"><span>チーム</span><span>前半</span><span>後半</span><span>合計</span></div>${scores}</div>
   <div class="linkrow">${!m.bp && !has && admin && row.status!=="実施なし"?"マップ・結果を設定":"試合詳細"}${icon("right",14)}</div></button>`;
  }).join("")}</div>
@@ -142,7 +142,7 @@ async function commit(change,msg="保存しました"){
 }
 function settings(){
  dialog("大会設定",`<label>大会名<input name="title" maxlength="36" value="${esc(state.title)}" required></label>
- <h4>背景イラスト</h4><div class="gallery">${[9,7,4,1,2,3,5,6,8,0].map(i=>`<label><input type="radio" name="art" value="${i}" ${state.art===i?"checked":""}><img src="${artUrl(i)}" alt="${names[i]}" loading="lazy"><span>${names[i]}</span></label>`).join("")}</div>
+ <h4>背景イラスト</h4><div class="gallery">${[9,7,4,1,2,3,5,6,8].map(i=>`<label><input type="radio" name="art" value="${i}" ${state.art===i?"checked":""}><img src="${artUrl(i)}" alt="${names[i]}" loading="lazy"><span>${names[i]}</span></label>`).join("")}</div>
  <div class="tools">${newButton()}${current()?button("editMatch","対戦設定","outline"):""}${button("export","記録を保存（JSON）","outline")}${cloud?button("logout","ログアウト","outline"):""}</div>
  <p>${cloud?"結果と選手名は公開されます。":"データはこのブラウザだけに保存されます。"}</p>`,"設定を保存",f=>commit(d=>{
  d.title=f.get("title").trim(); d.art=Number(f.get("art"));
@@ -314,6 +314,7 @@ document.addEventListener("click",async e=>{
  }
 });
 function receive(d){
+ if(!Number.isInteger(d.art) || !names[d.art])d.art=9;
  // Retire only the old built-in fixture. Preserve settings and custom matches.
  if(d.sample){
   d.matches=d.matches.filter(m=>m.teams.join("/")!=="RAVEN/FENRIR");

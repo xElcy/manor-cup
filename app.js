@@ -4,9 +4,10 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const pad = i => String(i).padStart(2,"0");
 const date = () => new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo"}).format(new Date());
 const names = [null,"物語の迷宮","夏の蓮池","春のピクニック","ハロウィン","水晶宮","午後の窓辺","星の渦","南の島","占い師と梟"];
-const maps = ["赤の教会","聖心病院","月の河公園","軍需工場","湖景村","永眠町","中華街","レオの思い出","不帰の森","黄金の石窟","ホワイトサンド精神病院","クレイバーグ競馬場"];
+const maps = [...Catalog.map.map(c=>c.name),"黄金の石窟","ホワイトサンド精神病院","クレイバーグ競馬場"];
+const normalizeMap = value => value==="不帰の森" ? "罪の森" : value;
 const sides = ["前半","後半"];
-const tabs = {home:"スコアボード", history:"対戦履歴",stats:"選手成績",rules:"大会ルール"};
+const tabs = {home:"スコアボード", history:"対戦履歴",rules:"大会ルール"};
 const modal = $("#modal"), config = window.manorConfig;
 const cloud = !!(config.firebase.databaseURL || config.organizerUid);
 const viewOnly = new URLSearchParams(location.search).has("view");
@@ -42,7 +43,7 @@ function render(){
  hero.style.setProperty("--art","url("+artUrl(state.art)+")");
  hero.innerHTML = `<div class="wrap intro"><div class="kicker en">IDENTITY V &nbsp; CUSTOM MATCH</div><h1>${esc(state.title)}</h1>
  <div class="meta">${m ? `${icon("date",16)}${esc(m.date.replaceAll("-","."))}<b></b>${icon("swords",17)}BO${m.bo}<b></b>${icon("cup",17)}第${(selected ?? state.matches.length-1)+1}対戦`:"第五人格　コミュニティ大会"}</div></div>`;
- $("#content").innerHTML = page==="rules" ? rules() : page==="stats" ? stats() : page==="history" ? historyPage() : m ? board(m) :
+ $("#content").innerHTML = page==="rules" ? rules() : page==="history" ? historyPage() : m ? board(m) :
    `<section class="panel empty lobby"><div class="en lobbyLabel">${admin?"MATCH SETUP":"WAITING FOR MATCH"}</div><h2>${admin?"最初の対戦を登録":"対戦の準備中です"}</h2>${admin ? `<p>両チームの名前と対戦形式を決めて、試合を始めましょう。</p>${newButton()}`:"運営が対戦を登録すると自動で表示されます。"}</section>`;
  $("#foot").innerHTML = `<span>第五人格 非公式コミュニティ大会　<a href="https://wiki.biligame.com/dwrg/首页" rel="noreferrer" target="_blank">画像出典　BWIKI 夜莺小姐档案馆 ↗</a></span><span>${cloud ? (online?"接続中・自動更新":"未接続・再接続中"):viewOnly?"観戦専用":"運営用・このブラウザに保存"}${state.updated?"　最終更新 "+new Date(state.updated).toLocaleTimeString("ja-JP"):""}</span>`;
 }
@@ -79,20 +80,6 @@ function historyPage(){
  <strong>${tag(0,team(m,0))}　${r.wins.join(" : ")}　${tag(1,team(m,1))}</strong>
  <span>合計 ${r.total.join(" : ")}　${r.done?team(m,r.winner)+" 勝利":""}</span>${icon("right")}</button>`;
  }).reverse().join("")||"<p>まだ対戦がありません。</p>");
-}
-function stats(){
- const all = new Map();
- for (const m of state.matches) for (const s of m.sets) s.halves.forEach((n,k)=>{
-   if(n<0)return;
-   s.details?.[k]?.players?.forEach((p,j)=>{
-    if(!p.name)return;
-    const side = Number(s.first!==k), name=m.teams[j===4?1-side:side], id=JSON.stringify([name,p.name]);
-    const a=all.get(id)||{name,player:p.name,s:0,e:0,d:0,h:0,c:0};
-    if(j===4){a.h++;a.c+=4-n;}else{a.s++;a.e+=Number(p.out==="脱出");a.d+=Number(p.out==="脱落");}
-    all.set(id,a);
-   });
- });
- return heading("選手成績","PLAYER STATS")+`<div class="panel scroll"><table><thead><tr>${["チーム","選手","サバイバー戦","脱出","脱落","ハンター戦","捕獲"].map(v=>"<th>"+v+"</th>").join("")}</tr></thead><tbody>${[...all.values()].sort((a,b)=>a.name.localeCompare(b.name)).map(a=>"<tr>"+Object.values(a).map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join("")}</tbody></table></div><p>全対戦をチーム名と選手名で集計します。個人の脱出・脱落は入力済みの記録のみです。</p>`;
 }
 function rules(){
  return heading("大会ルール","RULES")+`<section class="panel rules"><h3>前後半の配点</h3>
@@ -237,7 +224,7 @@ function editSet(i){
    const entry={players,banS:f.get("bs"+k).trim(),banH:f.get("bh"+k).trim(),time:f.get("time"+k).trim()};
    return players.some(p=>p.name||p.char||p.out)||entry.banS||entry.banH||entry.time ? entry : null;
  });
- a.sets[i]={...s,first,map:f.get("map").trim(),halves:counts,details};
+ a.sets[i]={...s,first,map:normalizeMap(f.get("map").trim()),halves:counts,details};
  if(first!==s.first || String(counts)!==String(s.halves)){delete a.decision;delete a.reason;}
  const r=Score.result(a);
  if(!r.extra && a.sets.length>a.bo){
@@ -314,6 +301,11 @@ document.addEventListener("click",async e=>{
  }
 });
 function receive(d){
+ // Keep saved maps and the draft history consistent across clients.
+ for(const match of d.matches)for(const set of match.sets){
+  set.map=normalizeMap(set.map);
+  if(set.draft)set.draft=set.draft.map(normalizeMap);
+ }
  if(!Number.isInteger(d.art) || !names[d.art])d.art=9;
  // Retire only the old built-in fixture. Preserve settings and custom matches.
  if(d.sample){

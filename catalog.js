@@ -42,7 +42,7 @@ const Catalog = {
       "src": "https://patchwiki.biligame.com/images/dwrg/thumb/3/32/631md1l9yc26hecep7f81vfnp6e3u1p.png/380px-%E5%94%90%E4%BA%BA%E8%A1%97_%E7%BC%A9%E7%95%A5%E5%9B%BE.png"
     },
     {
-      "name": "不帰の森",
+      "name": "罪の森",
       "zh": "不归林",
       "src": "https://patchwiki.biligame.com/images/dwrg/thumb/3/37/205c4u93oep0acx95hdkv58bs6ev3y3.png/400px-%E4%B8%8D%E5%BD%92%E6%9E%97_%E7%BC%A9%E7%95%A5%E5%9B%BE.png"
     }

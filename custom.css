@@ -1,0 +1,75 @@
+.lobbyBtns,.editTabs,.ruleTypes,.ruleLine,.filterRow,.shortcut,.moveRow,.ruleCaption{display:flex;align-items:center;gap:10px}
+.lobbyBtns{flex-wrap:wrap;align-items:stretch}
+.lobbyBtns .outline{background:#0d0e1380}
+dialog:has(.editTabs){width:min(750px,95vw)}
+dialog:has(.editTabs) .body{padding-top:0}
+dialog:has(.editTabs) button:disabled{cursor:not-allowed}
+.editTabs{position:sticky;top:0;z-index:3;background:var(--panel);border-bottom:1px solid var(--line);margin-bottom:16px;gap:0}
+.editTabs button,.ruleTypes button{flex:1;color:var(--dim);font-size:14px;font-weight:600;padding:13px 0;min-height:44px}
+.editTabs button{border-bottom:2px solid transparent}
+.editTabs button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:linear-gradient(0deg,#dbaf711a,transparent)}
+.ruleTypes button{border:1px solid var(--line);border-radius:4px;background:#121318;padding:9px 2px}
+.ruleTypes button[aria-pressed=true],.ruleTypes button:hover,.shortcut:hover,.moveRow button:enabled:hover{background:#30291f;color:var(--gold);border-color:#ac8d60}
+#custom .hint,.roundBlock small,.sequence small,#matchFields p,#banned{display:block;font-size:13px;color:var(--dim);line-height:1.65;margin:8px 0 14px}
+.ruleLine,.shortcut,.filterRow{justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;color:inherit}
+.ruleLine small{display:block;color:var(--dim);margin-top:3px}
+.ruleLine select{width:57%;margin:0}
+.toggle{position:relative;cursor:pointer;flex:none;width:44px}
+.toggle input{opacity:0;position:absolute;inset:0;margin:0;min-height:24px;cursor:pointer}
+.toggle span{display:block;border-radius:20px;background:#454652;padding:3px}
+.toggle span:before{content:"";display:block;background:#fff;border-radius:50%;width:18px;height:18px;transition:transform .16s}
+.toggle input:checked+span{background:var(--gold)}
+.toggle input:checked+span:before{transform:translateX(20px);background:#382a16}
+.toggle input:focus-visible+span{outline:2px solid white}
+.shortcut{width:100%;color:var(--gold);text-align:left;padding:12px 5px}
+.shortcut svg{flex:none}
+.restore{text-align:right;padding-top:16px}
+.restore button,.filterRow button,[data-copy]{font-size:12px;min-height:32px}
+.filterRow input{max-width:56%;margin:0}
+#banned{color:var(--gold);max-height:5.2em;overflow:auto}
+#custom .pool{max-height:39dvh;grid-template-columns:repeat(auto-fill,minmax(83px,1fr))}
+#custom .pool.map{grid-template-columns:repeat(3,minmax(0,1fr))}
+#custom .pool button[aria-pressed=true]{border:1px solid #f5978e;color:#ffbcb2;background:#472427}
+#custom .pool button[aria-pressed=true] img{filter:grayscale(75%) brightness(.58)}
+#custom .pool button[aria-pressed=true]:after{content:"BAN";position:absolute;top:18%;padding:3px;background:#74212bdf;font:bold 12px Georgia;color:#fff;letter-spacing:.12em;width:100%}
+#custom [hidden],.editTabs [hidden],#basic[hidden]{display:none!important}
+.draft .pool b{font-size:11px;padding:4px 0;letter-spacing:0;overflow-wrap:anywhere}
+.draftRow{min-width:0}
+.draftRow>div{flex-wrap:wrap}
+.roundGrid,.scoreFields{display:grid;gap:12px;grid-template-columns:repeat(5,minmax(0,1fr));text-align:center;align-items:center}
+.roundGrid{grid-template-columns:.75fr repeat(3,1fr) .8fr}
+.roundGrid select{margin:0}
+.captions{font-size:13px;color:var(--gold)}
+.roundBlock{padding:10px 0;border-bottom:1px solid var(--line);scroll-margin-top:52px}
+.roundBlock small{margin:7px 0 0;font-size:12px}
+.roundBlock button{min-height:38px;color:var(--gold)}
+.sequence{background:#101117;padding:12px;margin-top:10px}
+.moveRow{padding:3px 0;border-bottom:1px solid #2c2c33;font-size:13px}
+.moveRow span{width:24px;text-align:center;color:var(--dim)}
+.moveRow strong{flex:1}
+.moveRow button{border:1px solid var(--line);width:40px;border-radius:3px;font-size:18px}
+.scoreFields{margin:20px 0}
+.scoreFields input{text-align:center;padding:6px 1px}
+#scaleTable{overflow:auto}
+#scaleTable td:first-child,.ruleCaption{color:var(--gold)}
+.ruleCaption{justify-content:space-between;flex-wrap:wrap}
+dialog:has(.editTabs) .buttons,dialog:has(.editTabs) .error{z-index:4}
+@media(max-width:600px){
+ .lobbyBtns{justify-content:center}
+ .lobbyBtns .gold,.lobbyBtns .outline{font-size:13px;padding:10px 12px}
+ .ruleLine{flex-wrap:wrap}
+ .ruleLine select{width:100%}
+ #custom .pool{grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:5px}
+ #custom .pool.map{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .editTabs button,.ruleTypes button,.roundGrid,.shortcut,.ruleLine,.ruleLine select{font-size:12px}
+ .ruleTypes,.scoreFields,.roundGrid{gap:4px}
+ .roundGrid select,#matchFields select{padding:7px 2px;font-size:13px}
+ .captions{font-size:11px}
+ #scaleTable td{font-size:12px;padding:8px 2px}
+ dialog:has(.editTabs) .error{bottom:58px;font-size:12px}
+}
+#banned button{border:1px solid #815055;background:#3e242b;color:#ffcfcc;padding:4px 9px;margin:2px 5px 2px 0;border-radius:3px;font-size:12px}
+#banned button:hover{border-color:#f5978e}
+#custom .pool button:focus-visible{outline-offset:-2px}
+dialog:has(.editTabs){scroll-padding-bottom:74px;scroll-padding-top:50px}
+@media(max-width:480px){#custom .pool button[aria-pressed=true]:after{font-size:10px}.draft .pool b{font-size:10px}.lobbyBtns>.outline,.lobbyBtns>.gold{padding:10px 8px;letter-spacing:0}}

@@ -2,11 +2,11 @@
 const Score = (() => {
   const points = [0, 1, 2, 3, 5];
   const emptySet = (map = "") => ({map, first: 0, halves: [-1, -1]});
-  function half(set, i) {
+  function half(set, i, scale=points) {
     const n = set.halves[i];
     if (n === -1) return null;
     if (!Number.isInteger(n) || n < 0 || n > 4) throw Error("脱出人数は0〜4人です。");
-    const scores = [points[n], points[4-n]];
+    const scores = [scale[n], scale[4-n]];
     return set.first === i ? scores : scores.reverse();
   }
   function result(m) {
@@ -15,7 +15,7 @@ const Score = (() => {
     let winner = -1, next = -1, extra = false, judge = false, started = false, reason = "";
     for (let i = 0; i < m.bo + Number(extra); i++) {
       const s = m.sets[i] || emptySet();
-      const halves = [half(s,0),half(s,1)], active = halves.some(Boolean), complete = halves.every(Boolean);
+      const halves = [half(s,0,m.rules?.points),half(s,1,m.rules?.points)], active = halves.some(Boolean), complete = halves.every(Boolean);
       if (active && (winner !== -1 || next !== -1))
         throw Error("後のセットに結果があります。後のセットから順に記録を取り消してください。");
       if (halves[1] && !halves[0]) throw Error("先に前半の結果を入力してください。");

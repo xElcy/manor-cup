@@ -1,0 +1,225 @@
+"use strict";
+const restrictions={off:"制限なし",last:"直前のセットだけ禁止",all:"対戦終了まで禁止",standard:"大会式（第1〜4セットの使用分を禁止）"};
+const banLabels={map:"マップ",survivor:"サバイバー",hunter:"ハンター"};
+const methods={split:"分割BAN",first:"一括BAN",hunter:"ハンターBAN先行"};
+const fmtRound=(i,bo)=>i===bo?"延長":"第"+(i+1)+"セット";
+const formatOrder=r=>Draft.groups(Draft.order(r)).map(x=>banLabels[x.role]+x.action+" ×"+x.count).join(" → ");
+const menu=(key,entries,value)=>`<select data-rule="${key}">${Object.entries(entries).map(([k,name])=>`<option value="${k}" ${String(value)===k?"selected":""}>${name}</option>`).join("")}</select>`;
+function rulePanel(){
+ return `<div class="editTabs">${["基本設定","事前BAN","セット別","配点"].map((name,i)=>`<button type="button" data-tab="${i}">${name}</button>`).join("")}</div>
+ <div id="basic"></div><div id="custom"></div>`;
+}
+function editor(rules){
+ const form=modal.querySelector("form"), area=$("#custom"), main=$("#basic");
+ const tabs=$(".editTabs");
+ main.append($("#matchFields"));
+ const bo=()=>Number(form.elements.bo.value);
+ const bp=()=>form.elements.bp.value==="1";
+ let tab=0, role="survivor", openRow=-1;
+ function refresh(){
+  const enabled=bp();
+  if(!enabled&&(tab===1||tab===2))tab=0;
+  main.hidden=tab!==0;
+  for(const b of tabs.children){
+   b.hidden=!enabled&&["1","2"].includes(b.dataset.tab);
+   b.setAttribute("aria-pressed",String(Number(b.dataset.tab)===tab));
+  }
+  area.innerHTML=[general,preban,roundList,scoring][tab]();
+  check();
+ }
+ function check(){
+  const error=form.querySelector(".error");
+  error.textContent="";
+  try{Draft.validate(rules,bo(),bp());}
+  catch(e){error.textContent=e.message;}
+  form.querySelector("button[type=submit]").disabled=!!error.textContent;
+ }
+ function general(){
+  return (bp()?`<div class="ruleLine"><div><strong>マップBAN</strong><small>オフでもマップPICKと陣営選択は行います。</small></div>
+    <label class="toggle"><input type="checkbox" data-rule="mapBan" aria-label="マップBAN" ${rules.mapBan?"checked":""}><span></span></label></div>
+   <label class="ruleLine"><strong>マップの再使用</strong>${menu("maps",{off:restrictions.off,last:restrictions.last,all:restrictions.all},rules.maps)}</label>
+   <label class="ruleLine"><strong>グローバルBAN</strong>${menu("global",restrictions,rules.global)}</label>
+   <p class="hint">使用キャラはチームごとに判定します。最初のマップはチームAがPICKし、チームBが前半の陣営を選びます。</p>
+   <button type="button" data-tab="1" class="shortcut">事前BAN　${Object.keys(banLabels).map(k=>banLabels[k]+" "+rules.blocked[k].length).join(" ／ ")} ${icon("right",14)}</button>
+   <button type="button" data-tab="2" class="shortcut">セットごとのBAN数と順番 ${icon("right",14)}</button>`:
+   '<p>結果のみ入力ではBAN・PICKの制限は適用されません。</p>')+
+   `<button type="button" data-tab="3" class="shortcut">配点　${rules.points.join(" ・ ")} ${icon("right",14)}</button>`;
+ }
+ function preban(){
+  const names=rules.blocked[role];
+  return `<p class="hint">全キャラ・マップから複数選択できます。両チームとも初戦から延長まで使用不可です。グローバルBANや通常のBAN枠とは別に適用されます。</p>
+   <div class="ruleTypes">${Object.keys(banLabels).map(k=>`<button type="button" data-role="${k}" aria-pressed="${k===role}">${banLabels[k]} ${rules.blocked[k].length}</button>`).join("")}</div>
+   <div class="filterRow"><input type="search" placeholder="名前で検索" aria-label="名前で検索"><button type="button" class="text" data-clear>${banLabels[role]}を全解除</button></div>
+   <div id="banned"></div>
+   <div class="pool ${role}">${Catalog[role].slice().reverse().map(c=>`<button type="button" data-ban="${esc(c.name)}" aria-pressed="${names.includes(c.name)}">${picture(c.name)}<span>${esc(c.name)}</span></button>`).join("")}</div>`;
+ }
+ function selectedList(){
+  if(tab!==1)return;
+  const names=rules.blocked[role];
+  $("#banned").innerHTML=names.length?names.map(n=>`<button type="button" data-remove="${esc(n)}" aria-label="${esc(n)}の事前BANを解除">${esc(n)}　×</button>`).join(""):"選択なし";
+  area.querySelector("[data-role='"+role+"']").textContent=banLabels[role]+" "+names.length;
+  for(const b of area.querySelectorAll("[data-ban]"))b.setAttribute("aria-pressed",String(names.includes(b.dataset.ban)));
+ }
+ function roundList(){
+  const count=(r,key,i)=>{
+   const max=Catalog[key].length-(key==="survivor"?4:1);
+   return key==="map"&&!rules.mapBan?"<span>なし</span>":
+    `<select data-count="${key}" aria-label="${fmtRound(i,bo())} ${banLabels[key]}BAN数">${options(Array.from({length:max+1},(_,v)=>v),r[key])}</select>`;
+  };
+  return `<p class="hint">マップはセットごと、キャラは前半・後半それぞれのBAN数です。「順番」で手順を入れ替えられます。</p>
+   <div class="roundGrid captions"><span>対象</span><span>マップ</span><span>サバイバー</span><span>ハンター</span><span>手順</span></div>
+   ${Array.from({length:bo()+1},(_,i)=>{
+     const r=Draft.round(rules,i,bo());
+     return `<div class="roundBlock" data-round="${i}"><div class="roundGrid"><strong>${i===bo()?"延長":"第"+(i+1)}</strong>
+     ${count(r,"map",i)}${count(r,"survivor",i)}${count(r,"hunter",i)}
+     <button type="button" class="text" data-expand aria-expanded="${openRow===i}">${openRow===i?"閉じる":"順番"}</button></div>
+     ${openRow===i?sequence(r):`<small>${r.custom?"手動調整":methods[r.method]}　${formatOrder(r)}</small>`}</div>`;
+   }).join("")}
+   <button type="button" class="text" data-copy>第1セットの設定を延長を含む全セットにコピー</button>`;
+ }
+ function sequence(r){
+  const seq=Draft.order(r);
+  return `<div class="sequence"><label>順番のひな形${menu("method",r.custom?{custom:"手動調整",...methods}:methods,r.custom?"custom":r.method)}</label>
+   <small>上下で一手ずつ移動します。キャラのBAN数を変えると、ひな形の順に戻ります。</small>
+   ${[...seq].map((v,j)=>{
+    const label=banLabels[Draft.groups(v)[0].role]+" "+Draft.groups(v)[0].action;
+    return `<div class="moveRow"><span>${j+1}</span><strong class="${v.toUpperCase()===v?"c0":"c1"}">${label}</strong>
+     ${[-1,1].map(dir=>{
+       const target=j+dir, swapped=[...seq];
+       [swapped[j],swapped[target]]=[swapped[target],swapped[j]];
+       const invalid=!seq[target]||seq[target]===v||!Draft.validOrder(swapped.join(""),r);
+       return `<button type="button" data-move="${j}" data-dir="${dir}" aria-label="${j+1}手目を${dir<0?"上":"下"}へ" ${invalid?"disabled":""}>${dir<0?"↑":"↓"}</button>`;
+     }).join("")}</div>`;
+   }).join("")}</div>`;
+ }
+ function scoring(){
+  return `<p>サバイバーは脱出人数、ハンターは脱落人数に対応する点を獲得します。各点数は直接変更できます。</p>
+   <div class="ruleTypes"><button type="button" data-score="5">大会式　0・1・2・3・5</button><button type="button" data-score="4">人数式　0・1・2・3・4</button></div>
+   <div class="scoreFields">${rules.points.map((n,i)=>`<label>${i}人<input type="number" inputmode="numeric" required min="0" max="999" step="1" data-pt="${i}" value="${Number.isFinite(n)?n:""}"></label>`).join("")}</div>
+   <h4>脱出人数ごとの得点</h4><div id="scaleTable"></div>`;
+ }
+ function preview(){
+  if(tab===1)selectedList();
+  if(tab===3){
+   $("#scaleTable").innerHTML=scoreTable(rules.points.map(x=>Number.isFinite(x)?x:"–"));
+   for(const b of area.querySelectorAll("[data-score]"))b.setAttribute("aria-pressed",String(rules.points.join()===("0,1,2,3,"+b.dataset.score)));
+  }
+ }
+ function redraw(){refresh();preview();}
+ form.addEventListener("keydown",e=>{
+  if(e.target.type==="search"&&e.key==="Enter"&&!e.isComposing)e.preventDefault();
+ });
+ form.addEventListener("input",e=>{
+  const el=e.target;
+  if(el.type==="search"){
+   const q=el.value.trim().toLowerCase();
+   for(const b of area.querySelectorAll("[data-ban]"))b.hidden=!b.dataset.ban.toLowerCase().includes(q);
+  }
+  if(el.hasAttribute("data-pt")){
+   rules.points[Number(el.dataset.pt)]=el.valueAsNumber;
+   check();preview();
+  }
+ });
+ form.addEventListener("change",e=>{
+  const el=e.target,key=el.dataset.rule;
+  if(el.name==="bo"||el.name==="bp"){openRow=-1;redraw();return;}
+  if(el.hasAttribute("data-count")||key==="method"){
+   const i=Number(el.closest("[data-round]").dataset.round);
+   const r=Draft.round(rules,i,bo());
+   if(key==="method")r.method=el.value;
+   else r[el.dataset.count]=Number(el.value);
+   if(el.dataset.count!=="map")delete r.custom;
+   redraw();return;
+  }
+  if(key){rules[key]=el.type==="checkbox"?el.checked:el.value;check();}
+ });
+ form.addEventListener("click",e=>{
+  const b=e.target.closest("button");
+  if(!b||b.disabled)return;
+  const data=b.dataset;
+  if("tab" in data){tab=+data.tab;redraw();modal.scrollTop=0;return;}
+  if(data.role){role=data.role;redraw();return;}
+  if("ban" in data||"clear" in data||"remove" in data){
+   const arr=rules.blocked[role],pos=arr.indexOf(data.ban??data.remove);
+   if("clear" in data)arr.length=0;
+   else if(pos>=0)arr.splice(pos,1);else if(data.ban)arr.push(data.ban);
+   preview();check();return;
+  }
+  if("expand" in data){
+   const i=Number(b.closest("[data-round]").dataset.round);
+   openRow=openRow===i?-1:i;
+   redraw();
+   if(openRow>=0)area.querySelector('[data-round="'+i+'"]').scrollIntoView({block:"start"});
+  }else if("move" in data){
+   const r=Draft.round(rules,openRow,bo()),seq=[...Draft.order(r)],j=+data.move,k=j+Number(data.dir);
+   [seq[j],seq[k]]=[seq[k],seq[j]];
+   r.custom=seq.join("");
+   redraw();
+  }else if("copy" in data){
+   for(let i=1;i<=bo();i++)rules.rounds[i===bo()?9:i]=structuredClone(rules.rounds[0]);
+   redraw();
+  }else if("score" in data){rules.points=[0,1,2,3,Number(data.score)];redraw();}
+  else if("resetRules" in data){
+   Object.assign(rules,Draft.base());
+   openRow=-1;redraw();
+  }
+ });
+ redraw();
+}
+function setupForm(mode="new"){
+ const edit=mode==="edit", defaults=mode==="defaults";
+ const m=current(), idx=selected??state.matches.length-1;
+ const locked=edit&&m.sets.some(s=>s.halves.some(n=>n>=0)||s.draft?.length||s.details?.some(Boolean));
+ const preset=edit?m:state.preset;
+ const bo=preset?.bo??m?.bo??3, bp=edit?!!m.bp:preset?.bp??true;
+ const config=structuredClone(preset?.rules||Draft.base());
+ const names=state.matches.flatMap(x=>x.teams);
+ const fields=`<div id="matchFields">
+  ${defaults?"<p>今後作成する対戦の初期設定です。登録済みの対戦には影響しません。</p>":`
+   <div class="pair">${[0,1].map(t=>`<label class="c${t}">チーム${t?"B":"A"}<input name="t${t}" list="teams" value="${edit?team(m,t):""}" maxlength="22" placeholder="チーム名"></label>`).join("")}</div>
+   ${list("teams",names)}
+   <label>開催日<input type="date" name="date" value="${edit?esc(m.date):date()}"></label>`}
+  <div class="pair"><label>形式<select name="bo" ${locked?"disabled":""}>${[1,3,5,7,9].map(v=>`<option value="${v}" ${v===bo?"selected":""}>BO${v}（${(v+1)/2}勝先取）</option>`).join("")}</select></label>
+  <label>試合の進行<select name="bp" ${locked?"disabled":""}><option value="1" ${bp?"selected":""}>BAN・PICKあり</option><option value="0" ${bp?"":"selected"}>結果のみ入力</option></select></label></div></div>`;
+ dialog(defaults?"カスタム設定":edit?"対戦設定":"新しい対戦",
+  (locked?"":rulePanel())+fields+
+  (locked?"<p>試合開始後はチーム名と日付のみ変更できます。</p>":`<div class="restore"><button type="button" class="text" data-reset-rules>BAN・PICKと配点を大会式に戻す</button></div>`)+
+  (edit?button("delete","この対戦を削除","danger"):""),
+  defaults?"初期設定を保存":edit?"変更を保存":"対戦を作成",async f=>{
+   const data=locked?{}:{bo:+f.get("bo"),bp:f.get("bp")==="1",rules:structuredClone(config)};
+   if(!locked)Draft.validate(config,data.bo,data.bp);
+   if(!defaults){
+    data.teams=[f.get("t0").trim(),f.get("t1").trim()];
+    data.date=f.get("date");
+    if(data.teams.includes("")||data.teams[0]===data.teams[1]||!data.date){
+     if(!locked)modal.querySelector('[data-tab="0"]').click();
+     throw Error("異なるチーム名と開催日を入力してください。");
+    }
+   }
+   await commit(d=>{
+    if(defaults){d.preset=data;return;}
+    if(edit){
+     const a=d.matches[idx];
+     if(!locked && data.bo!==a.bo)a.sets=Array.from({length:data.bo},(_,i)=>a.sets[i]||Score.emptySet());
+     Object.assign(a,data);
+    }else d.matches.push({...data,sets:Array.from({length:data.bo},()=>Score.emptySet())});
+   },defaults?"次の対戦の初期設定を保存しました":"保存しました");
+   if(!edit&&!defaults){selected=null;location.hash="home"+Room.suffix;render();}
+  });
+ if(!locked)editor(config);
+}
+function scoreTable(points){
+ return `<table>${[["脱出人数","0人","1人","2人","3人","4人"],["サバイバー",...points],["ハンター",...points.slice().reverse()]].map(row=>"<tr>"+row.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join("")}</table>`;
+}
+function rules(){
+ const m=current(), target=m||state.preset||{bo:3,bp:true};
+ const cfg=target.rules||Draft.base();
+ return heading("大会ルール","RULES",admin?button("custom","初期設定","outline"):"")+`
+ <section class="panel rules"><div class="ruleCaption">${m?team(m,0)+" vs "+team(m,1):"次の対戦の初期設定"}　BO${target.bo}
+ ${admin&&m?button("editMatch","対戦設定","text"):""}</div>
+ <h3>前後半の配点</h3>
+ <p>前後半で陣営を交代し、合計得点の高いチームがセットを獲得します。同点なら引き分けです。</p>
+ ${scoreTable(cfg.points)}
+ <h3>対戦の勝敗</h3><p>BO${target.bo}は${(target.bo+1)/2}セット先取です。規定セット終了時は勝利セット数、合計得点の順で比較します。どちらも同じ場合は延長戦の前後半を行い、それでも同点なら運営が勝者を決定します。</p>
+ ${target.bp?draftRules(cfg,target.bo):"<h3>結果のみ入力</h3><p>BAN・PICKの制限はありません。</p>"}</section>`;
+}

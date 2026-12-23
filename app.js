@@ -44,7 +44,7 @@ function render(){
  hero.innerHTML = `<div class="wrap intro"><div class="kicker en">IDENTITY V &nbsp; CUSTOM MATCH</div><h1>${esc(state.title)}</h1>
  <div class="meta">${m ? `${icon("date",16)}${esc(m.date.replaceAll("-","."))}<b></b>${icon("swords",17)}BO${m.bo}<b></b>${icon("cup",17)}第${(selected ?? state.matches.length-1)+1}対戦`:"第五人格　コミュニティ大会"}</div></div>`;
  $("#content").innerHTML = page==="rules" ? rules() : page==="history" ? historyPage() : m ? board(m) :
-   `<section class="panel empty lobby"><div class="en lobbyLabel">${admin?"MATCH SETUP":"WAITING FOR MATCH"}</div><h2>${admin?"最初の対戦を登録":"対戦の準備中です"}</h2>${admin ? `<p>両チームの名前と対戦形式を決めて、試合を始めましょう。</p>${newButton()}`:"運営が対戦を登録すると自動で表示されます。"}</section>`;
+   `<section class="panel empty lobby"><div class="en lobbyLabel">${admin?"MATCH SETUP":"WAITING FOR MATCH"}</div><h2>${admin?"最初の対戦を登録":"対戦の準備中です"}</h2>${admin ? `<p>BAN・PICKや配点を設定して、両チームを登録しましょう。</p><div class="lobbyBtns">${button("custom",icon("gear",16)+" カスタム設定","outline")}${newButton()}</div>`:"運営が対戦を登録すると自動で表示されます。"}</section>`;
  $("#foot").innerHTML = `<span>第五人格 非公式コミュニティ大会　<a href="https://wiki.biligame.com/dwrg/首页" rel="noreferrer" target="_blank">画像出典　BWIKI 夜莺小姐档案馆 ↗</a></span><span>${cloud ? (online?"接続中・自動更新":"未接続・再接続中"):viewOnly?"観戦専用":"運営用・このブラウザに保存"}${state.updated?"　最終更新 "+new Date(state.updated).toLocaleTimeString("ja-JP"):""}</span>`;
 }
 const newButton = () => button("new",icon("plus")+"対戦を作成","gold");
@@ -81,13 +81,6 @@ function historyPage(){
  <span>合計 ${r.total.join(" : ")}　${r.done?team(m,r.winner)+" 勝利":""}</span>${icon("right")}</button>`;
  }).reverse().join("")||"<p>まだ対戦がありません。</p>");
 }
-function rules(){
- return heading("大会ルール","RULES")+`<section class="panel rules"><h3>前後半の配点</h3>
- <p>前半と後半で陣営を交代します。2試合の合計得点が多いチームがそのセットを獲得し、同点なら引き分けです。</p>
- <table>${[["脱出人数","0人","1人","2人","3人","4人"],["サバイバー",...Score.points],["ハンター",...Score.points.slice().reverse()]].map(row=>"<tr>"+row.map(v=>"<td>"+v+"</td>").join("")+"</tr>").join("")}</table>
- <h3>対戦の勝敗</h3><p>BO3は2セット、BO5は3セット先取で終了します。規定セットが終了したら、勝利セット数、合計得点の順に比較します。</p>
- <h3>延長戦</h3><p>両方が同じ場合は延長戦を前後半で行います。延長戦も同点の場合は、試合時間などをもとに運営が勝者を決定します。</p>${draftRules()}</section>`;
-}
 function dialog(title,body,save="",fn){
  if (modal.open) modal.close();
  delete modal.dataset.detail;
@@ -105,7 +98,7 @@ function dialog(title,body,save="",fn){
   catch(err) { $(".error").textContent=err.message; }
   finally{ busy=false; btn.disabled=false; }
  };
- modal.showModal();
+ modal.showModal();modal.scrollTop=0;
 }
 async function commit(change,msg="保存しました"){
  if(!admin || !ready) throw Error("運営権限を確認してください。");
@@ -130,43 +123,11 @@ async function commit(change,msg="保存しました"){
 function settings(){
  dialog("大会設定",`<label>大会名<input name="title" maxlength="36" value="${esc(state.title)}" required></label>
  <h4>背景イラスト</h4><div class="gallery">${[9,7,4,1,2,3,5,6,8].map(i=>`<label><input type="radio" name="art" value="${i}" ${state.art===i?"checked":""}><img src="${artUrl(i)}" alt="${names[i]}" loading="lazy"><span>${names[i]}</span></label>`).join("")}</div>
- <div class="tools">${newButton()}${current()?button("editMatch","対戦設定","outline"):""}${button("export","記録を保存（JSON）","outline")}${cloud?button("logout","ログアウト","outline"):""}</div>
+ <div class="tools">${button("custom","カスタム設定","outline")}${newButton()}${current()?button("editMatch","対戦設定","outline"):""}${button("export","記録を保存（JSON）","outline")}${cloud?button("logout","ログアウト","outline"):""}</div>
  <p>${cloud?"結果と選手名は公開されます。":"データはこのブラウザだけに保存されます。"}</p>`,"設定を保存",f=>commit(d=>{
  d.title=f.get("title").trim(); d.art=Number(f.get("art"));
  if(!d.title)throw Error("大会名を入力してください。");
  }));
-}
-function matchForm(edit=false){
- const m=current(), idx=selected??state.matches.length-1;
- const all=state.matches.flatMap(x=>x.teams);
- const teams=edit ? m.teams : null;
- const bo=m?.bo||3;
- dialog(edit?"対戦設定":"新しい対戦",`
-
- <div class="pair">${[0,1].map(t=>`<label class="c${t}">チーム${t?"B":"A"}<input name="t${t}" list="teams" value="${esc(teams?.[t])}" maxlength="22" required placeholder="チーム名"></label>`).join("")}
- <label>開催日<input type="date" name="date" value="${edit?m.date:date()}" required></label>
- <label>形式<select name="bo">${[1,3,5,7,9].map(v=>`<option value="${v}" ${v===bo?"selected":""}>BO${v}（${(v+1)/2}勝先取）</option>`).join("")}</select></label></div>
- ${list("teams",all)}
- ${!edit?'<label>試合の進行<select name="bp"><option value="1">大会式 BAN・PICK</option><option value="0">結果のみ入力</option></select></label>':""}
- <p>大会式ではチームAが最初のマップをPICKし、チームBがBANと陣営選択を行います。チーム名はこの対戦だけに反映されます。</p>
- ${edit?button("delete","この対戦を削除","danger"):""}`,edit?"変更を保存":"対戦を作成",async f=>{
- const data={teams:[f.get("t0").trim(),f.get("t1").trim()],date:f.get("date"),bo:Number(f.get("bo"))};
- if(data.teams.includes("")||data.teams[0]===data.teams[1])throw Error("異なるチーム名を入力してください。");
- await commit(d=>{
- if(edit){
-  const a=d.matches[idx];
-  if(data.bo!==a.bo){
-   if(a.sets.some(s=>s.halves.some(n=>n>=0)||s.details||s.draft?.length))throw Error("記録開始後のBO変更はできません。新しい対戦を作成してください。");
-   a.sets=Array.from({length:data.bo},(_,i)=>a.sets[i]||Score.emptySet());
-  }
-  Object.assign(a,data);
- }else{
-
-  d.matches.push({...data,bp:f.get("bp")==="1",sets:Array.from({length:data.bo},()=>Score.emptySet())});
- }
- });
- if(!edit){selected=null;location.hash="home"+Room.suffix;render();}
- });
 }
 function detail(i){
  const m=current(), s=m.sets[i]||Score.emptySet(), r=Score.result(m), row=r.rows[i];
@@ -242,7 +203,7 @@ function editSet(i){
    const first=+form.elements.first.value, halves=[+form.elements.n0.value,pending?-1:+form.elements.n1.value];
    for(const k of [0,1]){
     if(k===1&&pending)continue;
-    const t=Number(first!==k), pts=Score.half({first,halves},k);
+    const t=Number(first!==k), pts=Score.half({first,halves},k,m.rules?.points);
     $("#role"+k).innerHTML="サバイバー　"+tag(t,team(m,t))+"　／　ハンター　"+tag(1-t,team(m,1-t));
     $("#pt"+k).innerHTML=pts?tag(0,team(m,0)+"　"+pts[0])+"　:　"+tag(1,pts[1]+"　"+team(m,1)):"";
    }
@@ -281,8 +242,9 @@ document.addEventListener("click",async e=>{
  case "broadcast":await Room.start();share();render();break;
  case "endRoom":Room.stop();share();render();break;
  case "settings":settings();break;
- case "new":matchForm();break;
- case "editMatch":matchForm(true);break;
+ case "custom":setupForm("defaults");break;
+ case "new":setupForm();break;
+ case "editMatch":setupForm("edit");break;
  case "logout":await service.logout();modal.close();break;
  case "input":editSet(Number.isInteger(i)?i:Score.result(current()).next);break;
  case "judge":dialog("延長戦の判定",`<label>勝者<select name="winner" required><option value="">選択してください</option>${options(current().teams,current().decision)}</select></label><label>判定理由<input name="reason" value="${esc(current().reason)}" placeholder="試合時間など" required maxlength="100"></label>`,"勝者を確定",f=>commit(d=>{

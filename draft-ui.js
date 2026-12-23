@@ -14,7 +14,7 @@ function pastDraft(m,i){
  return `<div class="bpLog">${a.entries.map(x=>`<span>${x.k===-1?"マップ":sides[x.k]}　${tag(x.actor,team(m,x.actor))}　${x.action}　${x.role==="side"?"前半 "+team(m,x.value)+" がサバイバー":picture(x.value)+esc(x.value)}</span>`).join("")}</div>`;
 }
 function draftBoard(m,i){
- const a=Draft.read(m,i),n=a.next;
+ const a=Draft.read(m,i),n=a.next,r=Draft.round(m.rules||Draft.base(),i,m.bo);
  const step=a.log.length-a.start, num=a.end-a.start;
  const title=n ? ({map:"マップ",survivor:"サバイバー",hunter:"ハンター",side:"前半の"}[n.role]+(n.role==="side"?"":" ")+n.action) : "試合結果を入力";
  const turn=n?tag(n.actor,team(m,n.actor)):"";
@@ -43,7 +43,7 @@ function draftBoard(m,i){
  <div class="progress"><i style="width:${step/num*100}%"></i></div>
  <div class="mapRow">${mapBans.length?`<span>マップ BAN　${mapBans.map(esc).join(" ・ ")}</span>`:""}
  ${a.map?`<span>${picture(a.map)} PICK　${esc(a.map)}</span>`:""}${isChar?`<span>サバイバー　${tag(a.k?1-a.first:a.first,team(m,a.k?1-a.first:a.first))}　／　ハンター　${tag(a.k?a.first:1-a.first,team(m,a.k?a.first:1-a.first))}</span>`:""}</div>
- ${isChar?`<div class="slots">${row("survivor","BAN",4)}${row("survivor","PICK",4)}${row("hunter","BAN",i===m.bo?2:Math.min(i,2))}${row("hunter","PICK",1)}</div>`:""}
+ ${isChar?`<div class="slots">${row("survivor","BAN",r.survivor)}${row("survivor","PICK",4)}${row("hunter","BAN",r.hunter)}${row("hunter","PICK",1)}</div>`:""}
  ${choices}
  ${!n&&admin?button("input",icon("pencil")+" "+sides[a.k]+"の結果を入力","gold"):""}
  ${!admin&&n?'<p>運営の選択を待っています。</p>':""}
@@ -65,9 +65,16 @@ async function draftClick(b,idx){
   if($(".draft") && anchor<0) $(".draft").scrollIntoView({block:"start"});
  }catch(err){toast(err.message);}finally{busy=false;}
 }
-function draftRules(){
- return `<h3>大会式 BAN・PICK</h3>
- <p>先にマップを選ぶのはチームAです。もう一方がマップBANと前半の陣営を決め、セットごとに権利を交代します。第1セットは2枚、第2・第3は1枚、それ以降と延長では0枚をBANします。前後半は同じマップです。使用済みマップは再選択できません。BO9で9枚を使い切った場合のみ延長で解放します。</p>
- <p>各ハーフはサバイバー2人BAN → ハンターBAN → サバイバー2人PICK → 1人BAN → 1人PICK → 1人BAN → 1人PICK → ハンターPICKの順です。ハンターBANは第1セットで0人、第2で1人、第3以降と延長は2人です。</p>
- <p>第1〜第4セットで自チームが使ったキャラは、その後の自チームのPICKと相手からのBANの対象外です。大会ごとの新キャラ制限や時間制限は設けていません。<a href="${wikiBase}BP规则" target="_blank" rel="noopener noreferrer">参照した大会ルール ↗</a></p>`;
+function draftRules(cfg,bo){
+ return `<h3>事前BAN</h3>
+ ${Object.entries(banLabels).map(([key,label])=>`<p>${label}　${cfg.blocked[key].map(esc).join("、")||"なし"}</p>`).join("")}
+ <h3>マップと陣営</h3>
+ <p>チームAが最初にマップをPICKし、チームBが${cfg.mapBan?"マップBANと":""}前半の陣営選択を担当します。権利はセットごとに交代し、前後半は同じマップで戦います。</p>
+ <p>マップBAN　${cfg.mapBan?"あり":"なし"}<br>マップの再使用　${restrictions[cfg.maps]}${bo===9&&cfg.maps==="all"?"（延長のみ再使用可）":""}<br>グローバルBAN　${restrictions[cfg.global]}（チームごと）</p>
+ <h3>セットごとの進行</h3>
+ ${Array.from({length:bo+1},(_,i)=>{
+    const r=Draft.round(cfg,i,bo);
+    return `<div class="roundBlock"><strong>${fmtRound(i,bo)}</strong>　マップBAN ${cfg.mapBan?r.map:0}枚 ／ サバイバーBAN ${r.survivor}人 ／ ハンターBAN ${r.hunter}人<small>${formatOrder(r)}</small></div>`;
+ }).join("")}
+ <p><a href="${wikiBase}BP规则" target="_blank" rel="noopener noreferrer">初期設定で参考にした大会ルール ↗</a></p>`;
 }

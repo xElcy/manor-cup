@@ -120,10 +120,11 @@ async function commit(change,msg="保存しました"){
  if(!cloud)Room.push(state);
  toast(msg);
 }
-function settings(){
- dialog("大会設定",`<label>大会名<input name="title" maxlength="36" value="${esc(state.title)}" required></label>
- <h4>背景イラスト</h4><div class="gallery">${[9,7,4,1,2,3,5,6,8].map(i=>`<label><input type="radio" name="art" value="${i}" ${state.art===i?"checked":""}><img src="${artUrl(i)}" alt="${names[i]}" loading="lazy"><span>${names[i]}</span></label>`).join("")}</div>
- <div class="tools">${button("custom","カスタム設定","outline")}${newButton()}${current()?button("editMatch","対戦設定","outline"):""}${button("export","記録を保存（JSON）","outline")}${cloud?button("logout","ログアウト","outline"):""}</div>
+function settings(values=state){
+ dialog("大会設定",`<label>大会名<input name="title" maxlength="36" value="${esc(values.title)}" required></label>
+ <div class="tools">${current()?button("imageExport","結果を画像で保存（PNG）","outline"):"<small>対戦を作成すると、結果を画像で保存できます。</small>"}</div>
+ <h4>背景イラスト</h4><div class="gallery">${[9,7,4,1,2,3,5,6,8].map(i=>`<label><input type="radio" name="art" value="${i}" ${values.art===i?"checked":""}><img src="${artUrl(i)}" alt="${names[i]}" loading="lazy"><span>${names[i]}</span></label>`).join("")}</div>
+ <div class="tools">${button("custom","カスタム設定","outline")}${newButton()}${current()?button("editMatch","対戦設定","outline"):""}${cloud?button("logout","ログアウト","outline"):""}</div>
  <p>${cloud?"結果と選手名は公開されます。":"データはこのブラウザだけに保存されます。"}</p>`,"設定を保存",f=>commit(d=>{
  d.title=f.get("title").trim(); d.art=Number(f.get("art"));
  if(!d.title)throw Error("大会名を入力してください。");
@@ -255,11 +256,7 @@ document.addEventListener("click",async e=>{
  case "delete":dialog("対戦を削除",`<p>第${idx+1}対戦　${esc(current().teams.join(" vs "))} の記録を削除します。元に戻せません。</p>`,"削除する",async()=>{
  await commit(d=>{d.matches.splice(idx,1);});selected=null;render();
  });break;
- case "export":{
- const a=document.createElement("a");
- a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"application/json"}));
- a.download="manor-"+date()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);break;
- }
+ case "imageExport":ResultsImage.open();break;
  }
 });
 function receive(d){

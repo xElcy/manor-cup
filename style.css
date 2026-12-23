@@ -246,3 +246,9 @@ input:read-only{color:#cdc1b0}
 .lobbyLabel{letter-spacing:.22em}
 .lobbyLabel:after{content:"";display:inline-block;width:52px;height:1px;background:#ccaf80;vertical-align:middle;margin-left:14px}
 @media(max-width:780px){.lobbyLabel:after{display:none}.lobby p{max-width:17em}.bar{padding-top:9px}}
+.imageExport img{display:block;width:100%;height:auto}
+.imageExport [hidden],#imageSave[hidden],#imagePages:empty{display:none}
+#imagePages{justify-content:center;margin:4px 0}
+#imageInfo{font-size:13px;margin:2px 0 12px}
+dialog:has(.imageExport){width:min(730px,95vw)}
+dialog:has(.imageExport) .buttons{justify-content:space-between}

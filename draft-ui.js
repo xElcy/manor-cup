@@ -68,7 +68,7 @@ async function draftClick(b,idx){
  const value=frame.next?.role==="side"?Number(b.dataset.value):b.dataset.value;
  const anchor=$(".draft").getBoundingClientRect().top;
  const scroll=$(".pool")?.scrollTop;
- formRev=state.rev;busy=true;
+ formBase=state;busy=true;
  try{
   await commit(d=>Draft.apply(d.matches[idx],i,value,b.dataset.act==="undoBP"),"");
   const pool=$(".pool");

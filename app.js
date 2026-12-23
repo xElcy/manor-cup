@@ -8,13 +8,13 @@ const maps = [...Catalog.map.map(c=>c.name),"黄金の石窟","ホワイトサ�
 const normalizeMap = value => value==="不帰の森" ? "罪の森" : value;
 const sides = ["前半","後半"];
 const tabs = {home:"スコアボード", history:"対戦履歴",rules:"大会ルール"};
-const modal = $("#modal"), config = window.manorConfig;
-const cloud = !!(config.firebase.databaseURL || config.organizerUid);
-const viewOnly = new URLSearchParams(location.search).has("view");
+const modal = $("#modal");
+const cloud = Room.shared;
+
 const storageKey = "manorCup.v1:"+location.pathname;
 const blank = () => ({title:"荘園カスタム杯",art:9,matches:[],rev:0,updated:0});
-let state = blank(), selected = null, admin = !cloud && !viewOnly, service, online = false, ready = !cloud;
-let page = "home", toastTimer, formRev, busy = false;
+let state = blank(), selected = null, admin = !cloud, ready = !cloud;
+let page = "home", toastTimer, formBase, busy = false;
 const current = () => state.matches[selected ?? state.matches.length-1];
 const team = (m,t) => esc(m.teams[t]);
 const setName = (m,i) => i === m.bo ? "延長戦" : "SET "+pad(i+1);
@@ -36,8 +36,9 @@ function render(){
  $(".brand").href="#home"+Room.suffix;
  document.title = state.title+" | 荘園記録室";
  $("#nav").innerHTML = Object.entries(tabs).map(([k,v])=>`<a href="#${k}${esc(Room.suffix)}" ${page===k?'aria-current="page"':""}>${v}</a>`).join("");
- $("#actions").innerHTML = `<span class="roomNote">${esc(Room.label)}</span>`+(viewOnly?'<span class="chip">観戦専用</span>':button("share",icon("share",16)+" 共有","outline"))+
-   (viewOnly?"":button(admin?"settings":"login",icon("gear",21),"plain",'aria-label="運営設定" title="運営設定"'));
+ $("#actions").innerHTML = `<span class="roomNote">${esc(cloud?Room.label:"端末内のみ")}</span>`+
+  (!admin?'<span class="chip">観戦専用</span>':button("share",icon("share",16)+" 共有","outline")+
+    button("settings",icon("gear",21),"plain",'aria-label="運営設定" title="運営設定"'));
  const hero = $("#hero");
  hero.dataset.art = state.art;
  hero.style.setProperty("--art","url("+artUrl(state.art)+")");
@@ -45,7 +46,10 @@ function render(){
  <div class="meta">${m ? `${icon("date",16)}${esc(m.date.replaceAll("-","."))}<b></b>${icon("swords",17)}BO${m.bo}<b></b>${icon("cup",17)}第${(selected ?? state.matches.length-1)+1}対戦`:"第五人格　コミュニティ大会"}</div></div>`;
  $("#content").innerHTML = page==="rules" ? rules() : page==="history" ? historyPage() : m ? board(m) :
    `<section class="panel empty lobby"><div class="en lobbyLabel">${admin?"MATCH SETUP":"WAITING FOR MATCH"}</div><h2>${admin?"最初の対戦を登録":"対戦の準備中です"}</h2>${admin ? `<p>BAN・PICKや配点を設定して、両チームを登録しましょう。</p><div class="lobbyBtns">${button("custom",icon("gear",16)+" カスタム設定","outline")}${newButton()}</div>`:"運営が対戦を登録すると自動で表示されます。"}</section>`;
- $("#foot").innerHTML = `<span>第五人格 非公式コミュニティ大会　<a href="https://wiki.biligame.com/dwrg/首页" rel="noreferrer" target="_blank">画像出典　BWIKI 夜莺小姐档案馆 ↗</a></span><span>${cloud ? (online?"接続中・自動更新":"未接続・再接続中"):viewOnly?"観戦専用":"運営用・このブラウザに保存"}${state.updated?"　最終更新 "+new Date(state.updated).toLocaleTimeString("ja-JP"):""}</span>`;
+ if(cloud&&admin&&!state.rev&&page==="home"&&localRecord()){
+  $("#content").insertAdjacentHTML("afterbegin",`<div class="past">この端末に以前の記録があります。${button("importLocal","共有先にコピー","outline")}</div>`);
+ }
+ $("#foot").innerHTML = `<span>第五人格 非公式コミュニティ大会　<a href="https://wiki.biligame.com/dwrg/首页" rel="noreferrer" target="_blank">画像出典　BWIKI 夜莺小姐档案馆 ↗</a></span><span>${cloud ? (Room.online?(admin?"共同管理・自動更新":"観戦専用・自動更新"):"再接続中・保存不可"):"端末内のみ・未共有"}${state.updated?"　最終更新 "+new Date(state.updated).toLocaleTimeString("ja-JP"):""}</span>`;
 }
 const newButton = () => button("new",icon("plus")+"対戦を作成","gold");
 function board(m) {
@@ -84,7 +88,7 @@ function historyPage(){
 function dialog(title,body,save="",fn){
  if (modal.open) modal.close();
  delete modal.dataset.detail;
- formRev = state.rev;
+ formBase = state;
  modal.innerHTML = `<form><div class="title"><h2 id="dialog-title">${title}</h2>${button("close",icon("close",22),"plain",'aria-label="閉じる"')}</div>
  <div class="body">${body}</div><div class="error" role="alert"></div>
  ${save?`<div class="buttons">${button("close","キャンセル","outline")}<button class="gold" type="submit">${save}</button></div>`:""}</form>`;
@@ -100,32 +104,76 @@ function dialog(title,body,save="",fn){
  };
  modal.showModal();modal.scrollTop=0;
 }
-async function commit(change,msg="保存しました"){
- if(!admin || !ready) throw Error("運営権限を確認してください。");
- if(state.rev!==formRev)throw Error("他の画面で更新されました。開き直してください。");
- const d=structuredClone(state);
- change(d);
- d.rev++;
- d.updated=Date.now();
- if(cloud) {
-   if(!online)throw Error("ネットワークに接続してから保存してください。");
-   await service.write(d,formRev);
- } else {
-   const saved=JSON.parse(localStorage.getItem(storageKey)||"null");
-   if((saved?.rev||0)!==formRev)throw Error("他の画面で更新されました。再読み込みしてください。");
-   localStorage.setItem(storageKey,JSON.stringify(d));
+// A dialog keeps the snapshot it opened on. Only merge independent records.
+function mergeChanges(base,draft,latest){
+ const conflict=()=>{throw Error("同じ記録を他の管理者が更新しました。最新の内容を確認して、画面を開き直してください。");};
+ // Postgres JSONB may return object keys in a different order.
+ const equal=(a,b)=>{
+  if(a===b)return true;
+  if(!a||!b||typeof a!=="object"||typeof b!=="object"||Array.isArray(a)!==Array.isArray(b))return false;
+  return Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&equal(a[k],b[k]));
+ };
+ if(base.rev===latest.rev)return draft;
+ const out=structuredClone(latest);
+ for(const k of ["title","art","preset"]){
+  if(equal(base[k],draft[k]))continue;
+  if(!equal(base[k],latest[k])&&!equal(draft[k],latest[k]))conflict();
+  out[k]=draft[k];
  }
- state=d;
- render();
- if(!cloud)Room.push(state);
- toast(msg);
+ if(!equal(base.matches,draft.matches)){
+  if(equal(base.matches,latest.matches))out.matches=draft.matches;
+  else{
+   if(base.matches.length!==draft.matches.length||latest.matches.length!==base.matches.length)conflict();
+   base.matches.forEach((old,i)=>{
+    if(equal(old,draft.matches[i]))return;
+    if(!equal(old,latest.matches[i]))conflict();
+    out.matches[i]=draft.matches[i];
+   });
+  }
+ }
+ return out;
+}
+async function commit(change,msg="保存しました",requireEmpty=false){
+ if(!admin || !ready) throw Error("運営権限を確認してください。");
+ const base=formBase,draft=structuredClone(base);
+ change(draft);
+ for(let attempt=0;attempt<3;attempt++){
+  if(requireEmpty&&state.rev!==0)throw Error("すでに共有先に記録があります。コピーを中止しました。");
+  const prev=state.rev;
+  const d=mergeChanges(base,draft,state);
+  d.rev=prev+1;d.updated=Date.now();
+  if(cloud){
+   if(!await Room.write(d,prev))continue;
+  }else{
+   const saved=JSON.parse(localStorage.getItem(storageKey)||"null");
+   if((saved?.rev||0)!==prev)throw Error("他の画面で更新されました。再読み込みしてください。");
+   localStorage.setItem(storageKey,JSON.stringify(d));
+  }
+  if(d.rev>state.rev){state=d;render();}
+  toast(msg);return;
+ }
+ throw Error("更新が重なりました。最新の内容を確認して、もう一度保存してください。");
+}
+function localRecord(){
+ try{
+  const data=JSON.parse(localStorage.getItem(storageKey)||"null");
+  if(data?.rev>0&&Array.isArray(data.matches)&&!data.sample)return data;
+ }catch{}
+}
+function importLocal(){
+ const local=localRecord();
+ if(!local||state.rev!==0)return toast("空の共有先にのみコピーできます。");
+ dialog("端末の記録をコピー",`<p>「${esc(local.title)}」の${local.matches.length}対戦と設定を共有サーバーにコピーします。選手名を含む全試合の記録がリンクを持つ人に表示されます。端末の元データは残ります。</p>`,"コピーする",()=>commit(d=>{
+  d.title=local.title;d.art=local.art;d.matches=local.matches;
+  if(local.preset)d.preset=local.preset;
+ },"共有サーバーへコピーしました",true));
 }
 function settings(values=state){
  dialog("大会設定",`<label>大会名<input name="title" maxlength="36" value="${esc(values.title)}" required></label>
  <div class="tools">${current()?button("imageExport","結果を画像で保存（PNG）","outline"):"<small>対戦を作成すると、結果を画像で保存できます。</small>"}</div>
  <h4>背景イラスト</h4><div class="gallery">${[9,7,4,1,2,3,5,6,8].map(i=>`<label><input type="radio" name="art" value="${i}" ${values.art===i?"checked":""}><img src="${artUrl(i)}" alt="${names[i]}" loading="lazy"><span>${names[i]}</span></label>`).join("")}</div>
- <div class="tools">${button("custom","カスタム設定","outline")}${newButton()}${current()?button("editMatch","対戦設定","outline"):""}${cloud?button("logout","ログアウト","outline"):""}</div>
- <p>${cloud?"結果と選手名は公開されます。":"データはこのブラウザだけに保存されます。"}</p>`,"設定を保存",f=>commit(d=>{
+ <div class="tools">${button("custom","カスタム設定","outline")}${newButton()}${current()?button("editMatch","対戦設定","outline"):""}</div>
+ <p>${cloud?"管理・観戦リンクを持つ人には選手名を含む記録が表示されます。":"データはこのブラウザだけに保存されます。"}</p>`,"設定を保存",f=>commit(d=>{
  d.title=f.get("title").trim(); d.art=Number(f.get("art"));
  if(!d.title)throw Error("大会名を入力してください。");
  }));
@@ -170,7 +218,7 @@ function editSet(i){
  <div class="pair"><label>マップ<input ${m.bp?"readonly":""} name="map" maxlength="32" list="maps" value="${esc(s.map)}" placeholder="選択または入力"></label>
  <label>前半のサバイバー<select ${m.bp?"disabled":""} name="first">${options(m.teams,s.first)}</select></label></div>
  ${list("maps",maps)}${list("players",known.map(p=>p.name))}${list("chars",known.map(p=>p.char))}
- ${halves}<p>個人結果を4人分選ぶと脱出人数に反映します。前半だけでも保存できます。</p>`,cloud?"保存して公開":"結果を保存",f=>commit(d=>{
+ ${halves}<p>個人結果を4人分選ぶと脱出人数に反映します。前半だけでも保存できます。</p>`,cloud?"保存して共有":"結果を保存",f=>commit(d=>{
  const a=d.matches[idx], first=m.bp?s.first:Number(f.get("first")), counts=[+f.get("n0"),pending?-1:+f.get("n1")];
  if(m.bp && ((counts[0]<0 && Draft.read(m,i).entries.some(x=>x.k===1)) || (counts[1]<0 && a.sets.slice(i+1).some(z=>z.draft?.length))))
    throw Error("後のBAN・PICKが始まっています。先にその選択を戻してください。");
@@ -212,48 +260,46 @@ function editSet(i){
  form.onchange=preview; preview();
 }
 function share(){
+ if(!cloud)return dialog("共同管理と観戦",`<p>現在はこの端末だけに保存しています。共同管理には主催者の専用管理リンクで入り、右上の「共有」を開いてください。</p><p>主催者は専用ファイル「manor-links.html」から管理画面を開けます。以前の記録は共有先が空のときにコピーできます。</p>`);
  const field=(view,label)=>`<label>${label}<div class="linkField"><input readonly id="url${Number(view)}" value="${esc(Room.link(view))}">${button("copy","コピー","outline",'data-i="'+Number(view)+'"')}</div></label>`;
- dialog("運営・観戦リンク",`
- ${field(false,"運営用リンク")}
- <p>この端末のブラウザで開いてください。ほかの端末からこのリンクを開いても、保存した試合の編集権限は移りません。</p>
+ dialog("大会リンクを共有",`
+ ${field(true,"観戦リンク ・ 閲覧専用")}
+ <p>参加者にはこちらを渡してください。全試合の進行と選手名・結果を自動更新します。</p>
+ <a class="outline" href="${esc(Room.link(true))}" target="_blank" rel="noopener noreferrer">観戦画面を開く</a>
  <hr>
- ${cloud||Room.live?`${field(true,"観戦用リンク ・ 閲覧専用")}
- <p><span class="roomNote">${esc(Room.label)}</span>　${cloud?"":"配信中はこのタブを開いたままにしてください。"}リンクを知る人は全対戦の記録を閲覧できます。</p>
- <div class="tools"><a class="outline" href="${esc(Room.link(true))}" target="_blank" rel="noopener noreferrer">観戦画面を開く</a>${!cloud?button("endRoom","配信を終了","outline"):""}</div>`:
- `<h3>観戦用リンク</h3><p>発行すると、リンクを知る人に全対戦の結果、選手名、BAN・PICKをライブ配信します。PeerJSを利用して端末同士をつなぎます。運営のタブは開いたままにしてください。</p>${button("broadcast",icon("eye")+" 観戦リンクを発行","gold")}`}
- `);
+ <details><summary>管理リンクを表示 ・ 運営メンバー専用</summary>
+ <p>このリンクを持つ人は、どの端末からでも同じ大会の設定・記録の編集や削除ができます。参加者への転送や公開は避けてください。</p>
+ ${field(false,"管理リンク ・ 共同編集")}</details>
+ <p>主催者が画面を閉じても共有は続きます。同じ対戦を同時に編集したときは、先に保存された内容を優先します。</p>`);
 }
 document.addEventListener("click",async e=>{
  const b=e.target.closest("[data-act]");
  if(!b||busy)return;
  const act=b.dataset.act, i=Number(b.dataset.i), idx=selected??state.matches.length-1;
  if(act==="close")return modal.close();
- if(act==="share")return share();
- if(act==="copy"){
+ if(act==="share"&&admin)return share();
+ if(act==="copy"&&admin){
    $("#url"+i).select();
    try{await navigator.clipboard.writeText($("#url"+i).value);b.textContent="コピーしました";}catch{b.textContent="選択したURLをコピーしてください";}
    return;
  }
  if(act==="detail")return detail(i);
  if(act==="latest"||act==="pick"){selected=act==="pick" && i!==state.matches.length-1?i:null;location.hash="home"+Room.suffix;render();window.scrollTo(0,0);return;}
- if(act==="login" && service && !viewOnly) return dialog("運営ログイン",'<label>メールアドレス<input type="email" name="email" required autocomplete="username"></label><label>パスワード<input type="password" name="password" autocomplete="current-password" required></label>',"ログイン",f=>service.login(f.get("email"),f.get("password")));
  if(!admin)return;
  switch(act){
  case "selectBP":case "undoBP":await draftClick(b,idx);break;
- case "broadcast":await Room.start();share();render();break;
- case "endRoom":Room.stop();share();render();break;
+ case "importLocal":importLocal();break;
  case "settings":settings();break;
  case "custom":setupForm("defaults");break;
  case "new":setupForm();break;
  case "editMatch":setupForm("edit");break;
- case "logout":await service.logout();modal.close();break;
  case "input":editSet(Number.isInteger(i)?i:Score.result(current()).next);break;
  case "judge":dialog("延長戦の判定",`<label>勝者<select name="winner" required><option value="">選択してください</option>${options(current().teams,current().decision)}</select></label><label>判定理由<input name="reason" value="${esc(current().reason)}" placeholder="試合時間など" required maxlength="100"></label>`,"勝者を確定",f=>commit(d=>{
  const a=d.matches[idx];if(!Score.result(a).judge)throw Error("延長戦が同点の場合のみ判定できます。");
  a.decision=Number(f.get("winner"));a.reason=f.get("reason").trim();
  if(!a.reason)throw Error("理由を入力してください。");
  }));break;
- case "delete":dialog("対戦を削除",`<p>第${idx+1}対戦　${esc(current().teams.join(" vs "))} の記録を削除します。元に戻せません。</p>`,"削除する",async()=>{
+ case "delete":if(formBase.rev!==state.rev)return toast("記録が更新されました。対戦設定を開き直してください。");dialog("対戦を削除",`<p>第${idx+1}対戦　${esc(current().teams.join(" vs "))} の記録を削除します。元に戻せません。</p>`,"削除する",async()=>{
  await commit(d=>{d.matches.splice(idx,1);});selected=null;render();
  });break;
  case "imageExport":ResultsImage.open();break;
@@ -280,50 +326,12 @@ function receive(d){
   else { detail(i);modal.scrollTop=scroll; }
  }
 }
-window.addEventListener("hashchange",()=>{if(modal.open)modal.close();render();window.scrollTo(0,0);});
+window.addEventListener("hashchange",()=>{if(!ready)return;if(modal.open)modal.close();render();window.scrollTo(0,0);});
 window.addEventListener("storage",e=>{
- if(!cloud && !Room.watching && e.key===storageKey && e.newValue){receive(JSON.parse(e.newValue));Room.push(state);}
+ if(!cloud && e.key===storageKey && e.newValue)receive(JSON.parse(e.newValue));
 });
-function fail(){
- ready=false;
- $("#content").innerHTML='<div class="panel empty">データを読み込めませんでした。接続と保存設定を確認してください。<p><a href="">再読み込み</a></p></div>';
+if(cloud)Room.init();
+else{
+ try{receive(JSON.parse(localStorage.getItem(storageKey)||"null")||blank());}
+ catch{ready=false;$("#content").textContent="端末のデータを読み込めませんでした。";}
 }
-async function connect(){
- if(!cloud){
-   Room.init();
-   if(Room.watching)return receive(blank());
-   const local=localStorage.getItem(storageKey);
-   return receive(local?JSON.parse(local):blank());
- }
- if(!config.organizerUid || !config.firebase.databaseURL)throw Error("設定が不完全です");
- const base="https://www.gstatic.com/firebasejs/13.5.1/firebase-";
- const [app,db,auth]=await Promise.all(["app","database","auth"].map(x=>import(base+x+".js")));
- const firebase=app.initializeApp(config.firebase), database=db.getDatabase(firebase);
- const ref=db.ref(database,"board");
- const identity=viewOnly?null:auth.getAuth(firebase);
- if(identity){
-   await auth.setPersistence(identity,auth.browserSessionPersistence);
-   auth.onAuthStateChanged(identity,user=>{admin=user?.uid===config.organizerUid;if(ready)render();});
- }
- service={
-  async login(email,password){
-   try{
-    const {user}=await auth.signInWithEmailAndPassword(identity,email,password);
-    if(user.uid!==config.organizerUid){await auth.signOut(identity);throw Error();}
-   }catch{throw Error("ログインできません。運営アカウントと設定を確認してください。");}
-  },
-  logout:()=>auth.signOut(identity),
-  async write(d,rev){
-    let result;
-    try{
-     result=await db.runTransaction(ref,old=>(old?.rev??0)===rev?{rev:d.rev,payload:JSON.stringify(d)}:undefined,{applyLocally:false});
-    }catch{throw Error("保存に失敗しました。接続とデータベースの権限を確認してください。");}
-    if(!result.committed)throw Error("対戦が更新されました。画面を開き直してください。");
-  }
- };
- db.onValue(db.ref(database,".info/connected"),s=>{online=s.val()===true;if(ready)render();});
- db.onValue(ref,s=>{
-  try{receive(s.exists()?JSON.parse(s.val().payload):blank());}catch{fail();}
- },fail);
-}
-connect().catch(fail);

@@ -1,11 +1,5 @@
-// 空欄のままならブラウザだけで試せます。公開設定は README.md を参照してください。
+// Public Data API key only. Private organizer and viewer links are not part of the site.
 window.manorConfig = {
-  organizerUid: "",
-  firebase: {
-    apiKey: "",
-    authDomain: "",
-    databaseURL: "",
-    projectId: "",
-    appId: ""
-  }
+ url: "https://ojrsmkvpfxjwehhjxugf.supabase.co",
+ publishableKey: "sb_publishable_vwG37xjnLQ8MihHwlwv8dg_hdugOs8w"
 };

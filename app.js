@@ -42,14 +42,16 @@ function render(){
  const hero = $("#hero");
  hero.dataset.art = state.art;
  hero.style.setProperty("--art","url("+artUrl(state.art)+")");
- hero.innerHTML = `<div class="wrap intro"><div class="kicker en">IDENTITY V &nbsp; CUSTOM MATCH</div><h1>${esc(state.title)}</h1>
- <div class="meta">${m ? `${icon("date",16)}${esc(m.date.replaceAll("-","."))}<b></b>${icon("swords",17)}BO${m.bo}<b></b>${icon("cup",17)}第${(selected ?? state.matches.length-1)+1}対戦`:"第五人格　コミュニティ大会"}</div></div>`;
+ const title=esc(state.title);
+ hero.innerHTML = `<div class="wrap intro"><div class="kicker en">IDENTITY V &nbsp; CUSTOM MATCH</div>
+ <h1>${admin?button("rename","<span>"+title+"</span>"+icon("pencil",20),"editTitle",'title="大会名を変更" aria-label="大会名を変更　'+title+'"'):title}</h1>
+ ${m ? `<div class="meta">${icon("date",16)}${esc(m.date.replaceAll("-","."))}<b></b>${icon("swords",17)}BO${m.bo}<b></b>${icon("cup",17)}第${(selected ?? state.matches.length-1)+1}対戦</div>`:""}</div>`;
  $("#content").innerHTML = page==="rules" ? rules() : page==="history" ? historyPage() : m ? board(m) :
    `<section class="panel empty lobby"><div class="en lobbyLabel">${admin?"MATCH SETUP":"WAITING FOR MATCH"}</div><h2>${admin?"最初の対戦を登録":"対戦の準備中です"}</h2>${admin ? `<p>BAN・PICKや配点を設定して、両チームを登録しましょう。</p><div class="lobbyBtns">${button("custom",icon("gear",16)+" カスタム設定","outline")}${newButton()}</div>`:"運営が対戦を登録すると自動で表示されます。"}</section>`;
  if(cloud&&admin&&!state.rev&&page==="home"&&localRecord()){
   $("#content").insertAdjacentHTML("afterbegin",`<div class="past">この端末に以前の記録があります。${button("importLocal","共有先にコピー","outline")}</div>`);
  }
- $("#foot").innerHTML = `<span>第五人格 非公式コミュニティ大会　<a href="https://wiki.biligame.com/dwrg/首页" rel="noreferrer" target="_blank">画像出典　BWIKI 夜莺小姐档案馆 ↗</a></span><span>${cloud ? (Room.online?(admin?"共同管理・自動更新":"観戦専用・自動更新"):"再接続中・保存不可"):"端末内のみ・未共有"}${state.updated?"　最終更新 "+new Date(state.updated).toLocaleTimeString("ja-JP"):""}</span>`;
+ $("#foot").innerHTML = `<span>第五人格 非公式　<a href="https://wiki.biligame.com/dwrg/首页" rel="noreferrer" target="_blank">画像出典　BWIKI 夜莺小姐档案馆 ↗</a></span><span>${cloud ? (Room.online?(admin?"共同管理・自動更新":"観戦専用・自動更新"):"再接続中・保存不可"):"端末内のみ・未共有"}${state.updated?"　最終更新 "+new Date(state.updated).toLocaleTimeString("ja-JP"):""}</span>`;
 }
 const newButton = () => button("new",icon("plus")+"対戦を作成","gold");
 function board(m) {
@@ -168,14 +170,27 @@ function importLocal(){
   if(local.preset)d.preset=local.preset;
  },"共有サーバーへコピーしました",true));
 }
+const titleField=value=>`<label>大会名<input name="title" maxlength="36" value="${esc(value)}" required></label>`;
+function readTitle(f){
+ const title=f.get("title").trim();
+ if(!title)throw Error("大会名を入力してください。");
+ return title;
+}
+function renameTournament(){
+ dialog("大会名を変更",titleField(state.title),"保存",f=>commit(d=>{
+  d.title=readTitle(f);
+ },"大会名を変更しました"));
+ const input=modal.querySelector('[name="title"]');
+ input.focus();
+ input.select();
+}
 function settings(values=state){
- dialog("大会設定",`<label>大会名<input name="title" maxlength="36" value="${esc(values.title)}" required></label>
+ dialog("大会設定",`${titleField(values.title)}
  <div class="tools">${current()?button("imageExport","結果を画像で保存（PNG）","outline"):"<small>対戦を作成すると、結果を画像で保存できます。</small>"}</div>
  <h4>背景イラスト</h4><div class="gallery">${[9,7,4,1,2,3,5,6,8].map(i=>`<label><input type="radio" name="art" value="${i}" ${values.art===i?"checked":""}><img src="${artUrl(i)}" alt="${names[i]}" loading="lazy"><span>${names[i]}</span></label>`).join("")}</div>
  <div class="tools">${button("custom","カスタム設定","outline")}${newButton()}${current()?button("editMatch","対戦設定","outline"):""}</div>
  <p>${cloud?"管理・観戦リンクを持つ人には選手名を含む記録が表示されます。":"データはこのブラウザだけに保存されます。"}</p>`,"設定を保存",f=>commit(d=>{
- d.title=f.get("title").trim(); d.art=Number(f.get("art"));
- if(!d.title)throw Error("大会名を入力してください。");
+ d.title=readTitle(f); d.art=Number(f.get("art"));
  }));
 }
 function detail(i){
@@ -290,6 +305,7 @@ document.addEventListener("click",async e=>{
  case "selectBP":case "undoBP":await draftClick(b,idx);break;
  case "importLocal":importLocal();break;
  case "settings":settings();break;
+ case "rename":renameTournament();break;
  case "custom":setupForm("defaults");break;
  case "new":setupForm();break;
  case "editMatch":setupForm("edit");break;

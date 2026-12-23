@@ -42,6 +42,9 @@ nav [aria-current]:before{content:"";position:absolute;bottom:-3px;width:8px;hei
 .kicker{display:flex;align-items:center;gap:14px;font-size:13px;letter-spacing:.24em}
 .kicker:after{content:"";width:85px;height:7px;background:linear-gradient(90deg,var(--gold),transparent) center/100% 1px no-repeat;clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}
 h1{font-size:clamp(36px,4vw,58px);line-height:1.4;margin:12px 0 17px;max-width:65%;letter-spacing:.09em}
+.editTitle{display:flex;align-items:center;gap:12px;max-width:100%;min-height:44px;text-align:left;text-shadow:inherit;letter-spacing:inherit}
+.editTitle span{min-width:0;overflow-wrap:anywhere}
+.editTitle svg{color:var(--gold);filter:drop-shadow(0 1px 3px #000)}
 .meta{gap:9px;font-size:14px;font-weight:500;color:#eee6d9;letter-spacing:.06em}
 .meta svg{color:var(--gold)}.meta b{height:13px;width:1px;background:#ffffff50;margin:0 9px}
 .meta small{border:1px solid #ffffff50;border-radius:3px;padding:0 6px;font-size:10px;color:#ddd;margin-left:5px}

@@ -73,3 +73,28 @@ dialog:has(.editTabs) .buttons,dialog:has(.editTabs) .error{z-index:4}
 #custom .pool button:focus-visible{outline-offset:-2px}
 dialog:has(.editTabs){scroll-padding-bottom:74px;scroll-padding-top:50px}
 @media(max-width:480px){#custom .pool button[aria-pressed=true]:after{font-size:10px}.draft .pool b{font-size:10px}.lobbyBtns>.outline,.lobbyBtns>.gold{padding:10px 8px;letter-spacing:0}}
+.reuseHead,.reuseRow{display:grid;grid-template-columns:104px 1fr 142px;gap:10px;align-items:center}
+.reuseHead{font-size:12px;color:var(--gold);border-bottom:1px solid #716047;padding:8px 0}
+.reuseHead span:last-child{grid-column:2/-1}
+.reuseRow{border-bottom:1px solid var(--line);padding:12px 0;font-size:14px}
+.reuseChoices,.reuseQuick,.mapPresets{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.reuseChoices button,.reuseQuick button,.mapPresets button{font-size:13px;min-height:36px;border:1px solid #494a53;background:#111218;color:#c7c6ca;border-radius:4px;padding:5px 9px}
+.reuseChoices button{min-width:60px}
+.reuseChoices button[aria-pressed=true]{color:#281d12;border-color:#f0d19f;background:var(--gold);font-weight:bold}
+.reuseChoices button[aria-pressed=true]:before{content:"✓ ";font-size:11px}
+.reuseQuick{justify-content:end}
+.reuseQuick button{background:transparent;font-size:12px;border-color:transparent;padding:5px 3px}
+.reuseQuick button:hover,.mapPresets button:hover,.reuseChoices button:hover{border-color:var(--gold)}
+.mapPresets{font-size:13px;justify-content:flex-end;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:12px}
+.mapPresets strong{margin-right:auto}
+.reuseNote,.roundBlock .reuseNote{display:block;color:var(--gold);margin:9px 0;font-size:13px;line-height:1.6}
+@media(max-width:600px){
+ .reuseRow{grid-template-columns:1fr auto;gap:5px;padding:8px 0 12px}
+ .reuseChoices{grid-row:2;grid-column:1/-1}
+ .reuseHead{display:none}
+ .reuseQuick button{padding-inline:6px}
+ .reuseChoices button{flex:0 0 calc(25% - 5px);min-width:0;padding:6px 1px}
+ .mapPresets button{font-size:12px;padding-inline:5px}
+ .roundGrid select[data-count=map]{font-size:12px;padding-inline:0}
+ .editTabs button{font-size:clamp(10px,3vw,12px)}
+}

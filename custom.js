@@ -1,12 +1,16 @@
 "use strict";
-const restrictions={off:"制限なし",last:"直前のセットだけ禁止",all:"対戦終了まで禁止",standard:"大会式（第1〜4セットの使用分を禁止）"};
+const restrictions={off:"制限なし",last:"直前のセットだけ禁止",all:"対戦終了まで禁止",standard:"大会式（第1〜4セットの使用分を禁止）",custom:"カスタム（セット別）"};
+const reuseModes=key=>({
+ off:restrictions.off,last:restrictions.last,all:restrictions.all,
+ ...(key==="global"?{standard:restrictions.standard}:{}),custom:restrictions.custom
+});
 const banLabels={map:"マップ",survivor:"サバイバー",hunter:"ハンター"};
 const methods={split:"分割BAN",first:"一括BAN",hunter:"ハンターBAN先行"};
 const fmtRound=(i,bo)=>i===bo?"延長":"第"+(i+1)+"セット";
 const formatOrder=r=>Draft.groups(Draft.order(r)).map(x=>banLabels[x.role]+x.action+" ×"+x.count).join(" → ");
 const menu=(key,entries,value)=>`<select data-rule="${key}">${Object.entries(entries).map(([k,name])=>`<option value="${k}" ${String(value)===k?"selected":""}>${name}</option>`).join("")}</select>`;
 function rulePanel(){
- return `<div class="editTabs">${["基本設定","事前BAN","セット別","配点"].map((name,i)=>`<button type="button" data-tab="${i}">${name}</button>`).join("")}</div>
+ return `<div class="editTabs">${[[0,"基本設定"],[1,"事前BAN"],[2,"セット別"],[4,"再使用"],[3,"配点"]].map(([id,name])=>`<button type="button" data-tab="${id}">${name}</button>`).join("")}</div>
  <div id="basic"></div><div id="custom"></div>`;
 }
 function editor(rules){
@@ -15,16 +19,16 @@ function editor(rules){
  main.append($("#matchFields"));
  const bo=()=>Number(form.elements.bo.value);
  const bp=()=>form.elements.bp.value==="1";
- let tab=0, role="survivor", openRow=-1;
+ let tab=0, role="survivor", openRow=-1, reuseKey="global";
  function refresh(){
   const enabled=bp();
-  if(!enabled&&(tab===1||tab===2))tab=0;
+  if(!enabled&&(tab===1||tab===2||tab===4))tab=0;
   main.hidden=tab!==0;
   for(const b of tabs.children){
-   b.hidden=!enabled&&["1","2"].includes(b.dataset.tab);
+   b.hidden=!enabled&&["1","2","4"].includes(b.dataset.tab);
    b.setAttribute("aria-pressed",String(Number(b.dataset.tab)===tab));
   }
-  area.innerHTML=[general,preban,roundList,scoring][tab]();
+  area.innerHTML=[general,preban,roundList,scoring,reuseList][tab]();
   check();
  }
  function check(){
@@ -34,14 +38,18 @@ function editor(rules){
   catch(e){error.textContent=e.message;}
   form.querySelector("button[type=submit]").disabled=!!error.textContent;
  }
+ function hasMapBans(){
+  return rules.rounds.slice(0,bo()).some(r=>r.map>0)||rules.rounds[9].map>0;
+ }
  function general(){
-  return (bp()?`<div class="ruleLine"><div><strong>マップBAN</strong><small>オフでもマップPICKと陣営選択は行います。</small></div>
-    <label class="toggle"><input type="checkbox" data-rule="mapBan" aria-label="マップBAN" ${rules.mapBan?"checked":""}><span></span></label></div>
-   <label class="ruleLine"><strong>マップの再使用</strong>${menu("maps",{off:restrictions.off,last:restrictions.last,all:restrictions.all},rules.maps)}</label>
-   <label class="ruleLine"><strong>グローバルBAN</strong>${menu("global",restrictions,rules.global)}</label>
-   <p class="hint">使用キャラはチームごとに判定します。最初のマップはチームAがPICKし、チームBが前半の陣営を選びます。</p>
+  return (bp()?`<div class="ruleLine"><div><strong>マップBAN</strong><small>「セット別」で各回の枚数・オフを設定できます。</small></div>
+    <label class="toggle"><input type="checkbox" data-rule="mapBan" aria-label="マップBAN" ${rules.mapBan&&hasMapBans()?"checked":""}><span></span></label></div>
+   <label class="ruleLine"><strong>マップの再使用</strong>${menu("maps",reuseModes("maps"),rules.maps)}</label>
+   <label class="ruleLine"><strong>グローバルBAN</strong>${menu("global",reuseModes("global"),rules.global)}</label>
+   <p class="hint">「再使用」で、どのセットの使用分を禁止するか選べます。キャラはチームごとに判定します。</p>
    <button type="button" data-tab="1" class="shortcut">事前BAN　${Object.keys(banLabels).map(k=>banLabels[k]+" "+rules.blocked[k].length).join(" ／ ")} ${icon("right",14)}</button>
-   <button type="button" data-tab="2" class="shortcut">セットごとのBAN数と順番 ${icon("right",14)}</button>`:
+   <button type="button" data-tab="2" class="shortcut">セットごとのBAN数と順番 ${icon("right",14)}</button>
+   <button type="button" data-tab="4" class="shortcut">再使用の制限をセットごとに設定 ${icon("right",14)}</button>`:
    '<p>結果のみ入力ではBAN・PICKの制限は適用されません。</p>')+
    `<button type="button" data-tab="3" class="shortcut">配点　${rules.points.join(" ・ ")} ${icon("right",14)}</button>`;
  }
@@ -60,13 +68,38 @@ function editor(rules){
   area.querySelector("[data-role='"+role+"']").textContent=banLabels[role]+" "+names.length;
   for(const b of area.querySelectorAll("[data-ban]"))b.setAttribute("aria-pressed",String(names.includes(b.dataset.ban)));
  }
+ function reuseList(){
+  const key=reuseKey, isMap=key==="maps";
+  const label=isMap?"マップの再使用":"グローバルBAN";
+  const items=Array.from({length:bo()},(_,j)=>j+1);
+  return `<div class="ruleTypes">${[["global","グローバルBAN"],["maps","マップの再使用"]].map(([k,text])=>`<button type="button" data-reuse="${k}" aria-pressed="${key===k}">${text}</button>`).join("")}</div>
+   <label class="ruleLine"><strong>適用ルール</strong>${menu(key,reuseModes(key),rules[key])}</label>
+   <p class="hint">${isMap?"選んだセットで使用したマップ":"選んだセットで自チームが使用したキャラ"}を、その行のセットで使用禁止にします。選択を変えるとカスタムに切り替わります。事前BANは常に有効です。</p>
+   <div class="reuseHead"><span>適用先</span><span>禁止する使用分（複数選択可）</span></div>
+   ${items.map(i=>{
+    const selected=Draft.sources(rules,key,i,bo());
+    const name=fmtRound(i,bo());
+    return `<section class="reuseRow" data-target="${i}">
+     <strong>${name}</strong>
+     <div class="reuseChoices">${Array.from({length:i},(_,j)=>`<button type="button" data-source="${j}" aria-pressed="${selected.includes(j)}" aria-label="${label}・${name}で第${j+1}セットの使用分を禁止">第${j+1}</button>`).join("")}</div>
+     <div class="reuseQuick"><button type="button" data-fill="off">なし</button>${i>1?'<button type="button" data-fill="last">直前</button>':""}<button type="button" data-fill="all">すべて</button></div>
+    </section>`;
+   }).join("")}
+   <label class="ruleLine"><strong>まとめて解除</strong><select data-cutoff><option value="">開始セットを選択</option>${items.map(i=>`<option value="${i}">${i===bo()?"延長のみ":fmtRound(i,bo())+"以降"}をオフ</option>`).join("")}</select></label>
+   <small class="hint">「以降」には延長戦も含みます。解除後も各行で個別に変更できます。</small>`;
+ }
+ function changeSources(i,values){
+  Draft.customize(rules,reuseKey,bo());
+  rules.reuse[reuseKey][i===bo()?9:i]=values;
+ }
  function roundList(){
   const count=(r,key,i)=>{
    const max=Catalog[key].length-(key==="survivor"?4:1);
-   return key==="map"&&!rules.mapBan?"<span>なし</span>":
-    `<select data-count="${key}" aria-label="${fmtRound(i,bo())} ${banLabels[key]}BAN数">${options(Array.from({length:max+1},(_,v)=>v),r[key])}</select>`;
+   const values=Array.from({length:max+1},(_,v)=>key==="map"?(v?v+"枚":"オフ"):v);
+   return `<select data-count="${key}" aria-label="${fmtRound(i,bo())} ${banLabels[key]}BAN数">${options(values,key==="map"?Draft.mapBans(rules,i,bo()):r[key])}</select>`;
   };
-  return `<p class="hint">マップはセットごと、キャラは前半・後半それぞれのBAN数です。「順番」で手順を入れ替えられます。</p>
+  return `<p class="hint">マップBANはセットごとに枚数を選べます。オフでもマップPICKと陣営選択は行います。キャラのBAN数は前後半それぞれに適用されます。</p>
+   <div class="mapPresets"><strong>マップBAN</strong><button type="button" data-map-plan="standard">大会式に戻す</button><button type="button" data-map-plan="off">全てオフ</button></div>
    <div class="roundGrid captions"><span>対象</span><span>マップ</span><span>サバイバー</span><span>ハンター</span><span>手順</span></div>
    ${Array.from({length:bo()+1},(_,i)=>{
      const r=Draft.round(rules,i,bo());
@@ -75,7 +108,7 @@ function editor(rules){
      <button type="button" class="text" data-expand aria-expanded="${openRow===i}">${openRow===i?"閉じる":"順番"}</button></div>
      ${openRow===i?sequence(r):`<small>${r.custom?"手動調整":methods[r.method]}　${formatOrder(r)}</small>`}</div>`;
    }).join("")}
-   <button type="button" class="text" data-copy>第1セットの設定を延長を含む全セットにコピー</button>`;
+   <button type="button" class="text" data-copy>第1セットのBAN数と順番を全セット・延長にコピー</button>`;
  }
  function sequence(r){
   const seq=Draft.order(r);
@@ -123,21 +156,64 @@ function editor(rules){
  form.addEventListener("change",e=>{
   const el=e.target,key=el.dataset.rule;
   if(el.name==="bo"||el.name==="bp"){openRow=-1;redraw();return;}
+  if(el.hasAttribute("data-cutoff")){
+   if(el.value){
+    const start=Number(el.value);
+    Draft.customize(rules,reuseKey,bo());
+    for(let i=start===bo()?9:start;i<=9;i++)rules.reuse[reuseKey][i]=[];
+   }
+   redraw();return;
+  }
+  if(key==="global"||key==="maps"){
+   reuseKey=key;
+   if(el.value==="custom"){
+    Draft.customize(rules,key,bo());tab=4;modal.scrollTop=0;
+   }else rules[key]=el.value;
+   redraw();return;
+  }
   if(el.hasAttribute("data-count")||key==="method"){
    const i=Number(el.closest("[data-round]").dataset.round);
    const r=Draft.round(rules,i,bo());
+   if(el.dataset.count==="map"&&!rules.mapBan){
+    for(const item of rules.rounds)item.map=0;
+    rules.mapBan=true;
+   }
    if(key==="method")r.method=el.value;
    else r[el.dataset.count]=Number(el.value);
    if(el.dataset.count!=="map")delete r.custom;
    redraw();return;
   }
-  if(key){rules[key]=el.type==="checkbox"?el.checked:el.value;check();}
+  if(key==="mapBan"){
+   rules.mapBan=el.checked;
+   if(el.checked&&!hasMapBans())rules.rounds[0].map=1;
+   check();
+  }
  });
  form.addEventListener("click",e=>{
   const b=e.target.closest("button");
   if(!b||b.disabled)return;
   const data=b.dataset;
   if("tab" in data){tab=+data.tab;redraw();modal.scrollTop=0;return;}
+  if(data.reuse){reuseKey=data.reuse;redraw();return;}
+  if(data.mapPlan){
+   rules.mapBan=data.mapPlan==="standard";
+   if(rules.mapBan){
+    const defaults=Draft.base();
+    rules.rounds.forEach((item,j)=>item.map=defaults.rounds[j].map);
+   }
+   redraw();return;
+  }
+  if("source" in data||data.fill){
+   const i=Number(b.closest("[data-target]").dataset.target);
+   const before=Draft.sources(rules,reuseKey,i,bo());
+   const selected=Array.from({length:i},(_,j)=>j).filter(j=>
+    data.fill ? data.fill==="all"||data.fill==="last"&&j===i-1 : before.includes(j)!==(j===Number(data.source)));
+   const field="source" in data?"source":"fill";
+   changeSources(i,selected);
+   redraw();
+   area.querySelector(`[data-target="${i}"] [data-${field}="${data[field]}"]`).focus({preventScroll:true});
+   return;
+  }
   if(data.role){role=data.role;redraw();return;}
   if("ban" in data||"clear" in data||"remove" in data){
    const arr=rules.blocked[role],pos=arr.indexOf(data.ban??data.remove);

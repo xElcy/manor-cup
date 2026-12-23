@@ -4,7 +4,7 @@ const Draft = (() => {
   // Lowercase means BAN, uppercase means PICK. Each character is one decision.
   const base=()=>({
     points:[0,1,2,3,5], mapBan:true, maps:"all", global:"standard",
-    blocked:{map:[],survivor:[],hunter:[]},
+    blocked:{map:[],survivor:[],hunter:[]}, reuse:{},
     rounds:Array.from({length:10},(_,i)=>({
       map:[2,1,1][i]||0, survivor:4, hunter:Math.min(i,2), method:"split"
     }))
@@ -34,9 +34,24 @@ const Draft = (() => {
     if(mode==="last")return i?[i-1]:[];
     return Array.from({length:mode==="standard"?Math.min(i,4):i},(_,j)=>j);
   }
-  function previousMaps(rules,i,bo){
-    return rules.maps==="all" && i===9 && i===bo?[]:prior(rules.maps,i);
+  // Each target set can independently refer to any earlier regular sets.
+  // Overtime stays at index 9 even when the series length changes.
+  function sources(rules,key,i,bo){
+    const mode=rules[key];
+    if(mode==="custom"){
+      const selected=rules.reuse?.[key]?.[i===bo?9:i]||[];
+      return Array.from({length:i},(_,j)=>j).filter(j=>selected.includes(j));
+    }
+    if(key==="maps" && mode==="all" && i===9 && i===bo)return [];
+    return prior(mode,i);
   }
+  function customize(rules,key,bo){
+    if(rules[key]==="custom")return;
+    rules.reuse??={};
+    rules.reuse[key]=Array.from({length:10},(_,i)=>sources(rules,key,i===9?bo:i,i===9?bo:9));
+    rules[key]="custom";
+  }
+  const mapBans=(rules,i,bo)=>rules.mapBan?round(rules,i,bo).map:0;
   function validate(rules,bo,bp=true){
     const uint=v=>Number.isSafeInteger(v)&&v>=0;
     if(rules.points.length!==5 || rules.points.some(v=>!uint(v)||v>999))throw Error("配点は0〜999の整数で入力してください。");
@@ -45,12 +60,12 @@ const Draft = (() => {
     for(let i=0;i<=bo;i++){
       const name=i===bo?"延長戦":"第"+(i+1)+"セット";
       const r=round(rules,i,bo);
-      const prev=prior(rules.global,i).length;
+      const prev=sources(rules,"global",i,bo).length;
       for(const [key,label,picks,used] of [
-        ["map","マップ",1,previousMaps(rules,i,bo).length],
+        ["map","マップ",1,sources(rules,"maps",i,bo).length],
         ["survivor","サバイバー",4,4*prev],["hunter","ハンター",1,prev]
       ]){
-        const count=key==="map"&&!rules.mapBan?0:r[key];
+        const count=key==="map"?mapBans(rules,i,bo):r[key];
         if(!uint(count))throw Error(name+"の"+label+"のBAN数は0以上の整数で入力してください。");
         const left=available(key)-used-count;
         if(left<picks)throw Error(name+"で"+label+"が"+(picks-left)+"つ不足します。事前BAN・BAN数・再使用制限を見直してください。");
@@ -63,7 +78,7 @@ const Draft = (() => {
   function read(m,i) {
     const s=m.sets[i]||{}, log=s.draft||[], mapTeam=i%2;
     const rules=m.rules||defaults,r=round(rules,i,m.bo);
-    const bans=rules.mapBan?r.map:0;
+    const bans=mapBans(rules,i,m.bo);
     const steps=[
       ...stage("map","BAN",bans,1-mapTeam),
       ...stage("map","PICK",1,mapTeam),
@@ -85,13 +100,13 @@ const Draft = (() => {
     const entries=log.map((value,j)=>({...steps[j],value}));
     const blocked=new Map((rules.blocked[next?.role]||[]).map(name=>[name,"事前BAN"]));
     if(next?.role==="map"){
-      for(const j of previousMaps(rules,i,m.bo)){
+      for(const j of sources(rules,"maps",i,m.bo)){
         const prev=m.sets[j];
         if(prev?.map)blocked.set(prev.map,"使用済み");
       }
     }else if(next && next.role!=="side"){
       const target=next.action==="PICK"?next.actor:1-next.actor;
-      for(const j of prior(rules.global,i)){
+      for(const j of sources(rules,"global",i,m.bo)){
         const prev=m.sets[j];
         const half=Number(prev.first!==target);
         const team=prev.details?.[next.role==="survivor"?half:1-half];
@@ -130,6 +145,6 @@ const Draft = (() => {
       players:Array.from({length:5},(_,j)=>({name:prev?.players[j]?.name||"",char:pick[j]||"",out:""}))
     }:null;
   }
-  return {read,apply,base,round,order,validOrder,groups,validate};
+  return {read,apply,base,round,sources,customize,mapBans,order,validOrder,groups,validate};
 })();
 if(typeof module!=="undefined")module.exports=Draft;

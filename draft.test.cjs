@@ -132,3 +132,65 @@ test("対戦別の配点で勝敗・合計・延長を判定し、既存の対�
  assert.equal(Score.result(other).winner,1);
  assert.deepEqual(Score.result(m).total,[13,12]);
 });
+test("各プリセットをカスタムに切り替えても、指定前は全行を維持する",()=>{
+ for(const bo of [1,3,5,7,9])for(const key of ["global","maps"])for(const mode of ["off","standard","last","all"]){
+  const r=Draft.base();
+  delete r.reuse; // Matches saved before per-set settings
+  r[key]=mode;
+  const rows=()=>Array.from({length:bo+1},(_,i)=>Draft.sources(r,key,i,bo));
+  const before=rows();
+  Draft.customize(r,key,bo);
+  assert.deepEqual(rows(),before);
+  assert.equal(r[key],"custom");
+  Draft.validate(r,bo);
+ }
+});
+test("第4セットでマップは第2のみ、キャラは第1・3のみ禁止し、第5で解除、延長で再指定",()=>{
+ const m=create(5),r=m.rules=Draft.base();
+ for(const k of ["global","maps"])Draft.customize(r,k,m.bo);
+ r.reuse.maps[3]=[1];r.reuse.global[3]=[0,2];
+ r.reuse.maps[4]=[];r.reuse.global[4]=[];
+ r.reuse.maps[9]=[0,2];r.reuse.global[9]=[1];
+ r.blocked.map=["罪の森"];r.blocked.hunter=["心の獣"];r.blocked.survivor=["神童"];
+ const counts=[0,2,1,0,3,1];
+ counts.forEach((v,i)=>Draft.round(r,i,m.bo).map=v);
+ Draft.validate(r,m.bo);
+ for(let i=0;i<=m.bo;i++){
+  const frame=Draft.read(m,i);
+  assert.equal(frame.steps.filter(x=>x.role==="map"&&x.action==="BAN").length,counts[i]);
+  assert.equal(frame.next.action,counts[i]?"BAN":"PICK");
+  assert.equal(frame.blocked.get("罪の森"),"事前BAN");
+  if(i===3){
+   assert.equal(frame.blocked.size,2);
+   assert.throws(()=>Draft.apply(m,i,m.sets[1].map));
+   Draft.apply(m,i,m.sets[0].map);Draft.apply(m,i,1);
+   const sv=Draft.read(m,i);
+   assert.equal(sv.blocked.size,9);
+   for(const j of [0,1,2]){
+    const name=m.sets[j].details[Number(m.sets[j].first!==1)].players[0].char;
+    assert.equal(sv.blocked.has(name),j!==1);
+   }
+   for(let j=0;j<2;j++)Draft.apply(m,i,Catalog.survivor.find(c=>!Draft.read(m,i).blocked.has(c.name)).name);
+   assert.equal(Draft.read(m,i).blocked.size,3);
+   assert.equal(Draft.read(m,i).blocked.get("心の獣"),"事前BAN");
+  }
+  if(i===4)assert.equal(frame.blocked.size,1);
+  if(i===5)assert.deepEqual([...frame.blocked.keys()],["罪の森",m.sets[0].map,m.sets[2].map]);
+  play(m,i,i%2,2);
+  if(i===4||i===5)assert.equal(Draft.read(m,i).blocked.size,i===4?1:5);
+  play(m,i,i%2,2);
+ }
+ assert.equal(Score.result(m).judge,true);
+});
+test("候補不足の判定に選択したセットだけを使い、短縮時に存在しないセットを無視する",()=>{
+ const r=Draft.base();
+ r.maps="off";Draft.customize(r,"maps",5);
+ r.reuse.maps[9]=[0,2,4];r.rounds[9].map=6;
+ assert.throws(()=>Draft.validate(r,5),/延長戦でマップ/);
+ assert.deepEqual(Draft.sources(r,"maps",3,3),[0,2]);
+ Draft.validate(r,3);
+ r.global="off";Draft.customize(r,"global",3);r.rounds[2].survivor=46;
+ r.reuse.global[2]=[0,1];
+ assert.throws(()=>Draft.validate(r,3),/第3セットでサバイバー/);
+ r.reuse.global[2]=[1];Draft.validate(r,3);
+});

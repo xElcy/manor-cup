@@ -13,6 +13,16 @@ function pastDraft(m,i){
  if(!a.entries.length)return "";
  return `<div class="bpLog">${a.entries.map(x=>`<span>${x.k===-1?"マップ":sides[x.k]}　${tag(x.actor,team(m,x.actor))}　${x.action}　${x.role==="side"?"前半 "+team(m,x.value)+" がサバイバー":picture(x.value)+esc(x.value)}</span>`).join("")}</div>`;
 }
+function reuseNote(cfg,i,bo){
+ if(!i)return "";
+ const notes=[];
+ for(const [key,label] of [["maps","マップ再使用禁止"],["global","グローバルBAN"]]){
+  if(cfg[key]!=="custom")continue;
+  const sources=Draft.sources(cfg,key,i,bo);
+  notes.push(label+"　"+(sources.length?"第"+sources.map(j=>j+1).join("・")+"セットの使用分":"なし"));
+ }
+ return notes.length?`<small class="reuseNote">${notes.join("　／　")}</small>`:"";
+}
 function draftBoard(m,i){
  const a=Draft.read(m,i),n=a.next,r=Draft.round(m.rules||Draft.base(),i,m.bo);
  const step=a.log.length-a.start, num=a.end-a.start;
@@ -41,6 +51,7 @@ function draftBoard(m,i){
  <div class="draftTop"><div class="en">${setName(m,i)} ・ ${sides[a.k]}</div>
  <h3>${turn} ${esc(title)} ${n?.count>1?n.num+" / "+n.count:""}</h3><span>${step} / ${num}</span></div>
  <div class="progress"><i style="width:${step/num*100}%"></i></div>
+ ${m.rules?reuseNote(m.rules,i,m.bo):""}
  <div class="mapRow">${mapBans.length?`<span>マップ BAN　${mapBans.map(esc).join(" ・ ")}</span>`:""}
  ${a.map?`<span>${picture(a.map)} PICK　${esc(a.map)}</span>`:""}${isChar?`<span>サバイバー　${tag(a.k?1-a.first:a.first,team(m,a.k?1-a.first:a.first))}　／　ハンター　${tag(a.k?a.first:1-a.first,team(m,a.k?a.first:1-a.first))}</span>`:""}</div>
  ${isChar?`<div class="slots">${row("survivor","BAN",r.survivor)}${row("survivor","PICK",4)}${row("hunter","BAN",r.hunter)}${row("hunter","PICK",1)}</div>`:""}
@@ -66,15 +77,16 @@ async function draftClick(b,idx){
  }catch(err){toast(err.message);}finally{busy=false;}
 }
 function draftRules(cfg,bo){
+ const counts=Array.from({length:bo+1},(_,i)=>Draft.mapBans(cfg,i,bo));
  return `<h3>事前BAN</h3>
  ${Object.entries(banLabels).map(([key,label])=>`<p>${label}　${cfg.blocked[key].map(esc).join("、")||"なし"}</p>`).join("")}
  <h3>マップと陣営</h3>
- <p>チームAが最初にマップをPICKし、チームBが${cfg.mapBan?"マップBANと":""}前半の陣営選択を担当します。権利はセットごとに交代し、前後半は同じマップで戦います。</p>
- <p>マップBAN　${cfg.mapBan?"あり":"なし"}<br>マップの再使用　${restrictions[cfg.maps]}${bo===9&&cfg.maps==="all"?"（延長のみ再使用可）":""}<br>グローバルBAN　${restrictions[cfg.global]}（チームごと）</p>
+ <p>チームAが最初にマップをPICKし、チームBが前半の陣営を選びます。マップBANがあるセットは、陣営を選ぶ側がPICK前にBANします。権利はセットごとに交代し、前後半は同じマップで戦います。</p>
+ <p>マップBAN　${counts.some(Boolean)?"セット別":"全てオフ"}<br>マップの再使用　${restrictions[cfg.maps]}${bo===9&&cfg.maps==="all"?"（延長のみ再使用可）":""}<br>グローバルBAN　${restrictions[cfg.global]}（チームごと）</p>
  <h3>セットごとの進行</h3>
  ${Array.from({length:bo+1},(_,i)=>{
     const r=Draft.round(cfg,i,bo);
-    return `<div class="roundBlock"><strong>${fmtRound(i,bo)}</strong>　マップBAN ${cfg.mapBan?r.map:0}枚 ／ サバイバーBAN ${r.survivor}人 ／ ハンターBAN ${r.hunter}人<small>${formatOrder(r)}</small></div>`;
+    return `<div class="roundBlock"><strong>${fmtRound(i,bo)}</strong>　マップBAN ${counts[i]?counts[i]+"枚":"オフ"} ／ サバイバーBAN ${r.survivor}人 ／ ハンターBAN ${r.hunter}人${reuseNote(cfg,i,bo)}<small>${formatOrder(r)}</small></div>`;
  }).join("")}
  <p><a href="${wikiBase}BP规则" target="_blank" rel="noopener noreferrer">初期設定で参考にした大会ルール ↗</a></p>`;
 }

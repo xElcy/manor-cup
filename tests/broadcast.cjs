@@ -1,0 +1,114 @@
+// In-memory matches only. Run with Playwright, Chrome and pngjs.
+const {chromium}=require("playwright"),assert=require("node:assert/strict"),{PNG}=require("pngjs");
+const fs=require("node:fs"),path=require("node:path");
+const root=path.resolve(__dirname,"..");
+const Draft=require("../draft.js"),Score=require("../score.js");
+global.Catalog=JSON.parse(fs.readFileSync(path.join(root,"catalog.js"),"utf8").split("const Catalog = ")[1].trim().slice(0,-1));
+const key="W".repeat(22),edit="E".repeat(22);
+const match={bo:3,bp:true,teams:["蒼月","紅蓮"],date:"2026-12-25",sets:[Score.emptySet(),Score.emptySet(),Score.emptySet()],rules:Draft.base()};
+match.sets[0].halves=[3,1];match.sets[0].map="中華街";
+match.sets[0].details=[["医師","騎士","骨董商","一等航海士","白黒無常"],["医師","騎士","骨董商","一等航海士","写真家"]].map(chars=>({players:chars.map(char=>({char}))}));
+const values=["永眠町","赤の教会",0,"傭兵","祭司","芸者","占い師","機械技師","空軍","調香師","庭師","探鉱者","血の女王"];
+const record={rev:1,art:7,title:"荘園カスタム杯",matches:[]};
+const preview=process.env.MANOR_PREVIEW;
+const origin="https://cup.test/";
+(async()=>{
+ const browser=await chromium.launch({channel:"chrome",headless:true});
+ const errors=[];
+ try{
+  const ctx=await browser.newContext({viewport:{width:1280,height:720},permissions:["clipboard-read","clipboard-write"]});
+  await ctx.route("**/*",async route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(u.pathname==="/rest/v1/rpc/manor_sync"){
+    const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"apikey,content-type","Access-Control-Allow-Methods":"POST,OPTIONS"};
+    if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
+    const {access_key,seen,proposed}=req.postDataJSON();
+    if(proposed||![key,edit].includes(access_key))errors.push("Unexpected write or token");
+    return route.fulfill({headers,json:{status:"ok",editor:access_key===edit,links:access_key===edit?[edit,key]:null,rev:record.rev,data:seen===record.rev?null:record}});
+   }
+   if(preview&&u.host==="patchwiki.biligame.com")return route.continue();
+   if(u.origin!==origin.slice(0,-1))return route.abort();
+   const file=path.join(root,u.pathname==="/"?"/index.html":u.pathname);
+   if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.abort();
+   return route.fulfill({path:file});
+  });
+  const open=async url=>{
+   const p=await ctx.newPage();p.setDefaultTimeout(8000);
+   p.on("pageerror",e=>errors.push(e.message));
+   await p.goto(url,{waitUntil:"domcontentloaded"});
+   return p;
+  };
+  const admin=await open(origin+"#~"+edit);
+  await admin.click("[data-act=share]");
+  const address=await admin.inputValue("#url2");
+  assert.equal(address,origin+"?view=cast#~"+key);
+  assert.equal(await admin.getAttribute(".castLink","href"),address);
+  await admin.close();
+  const p=await open(address);
+  const wait=async()=>p.waitForFunction(rev=>state.rev===rev,record.rev);
+  await wait();assert.match(await p.innerText(".onRound"),/対戦開始待ち/);
+  assert.equal(await p.evaluate(()=>admin),false);
+  await p.evaluate(()=>{
+   const canvas=document.createElement("canvas");canvas.width=1280;canvas.height=720;
+   const ctx=canvas.getContext("2d");
+   const img=new Image();img.src="./art/4.jpg";
+   navigator.mediaDevices.getDisplayMedia=async()=>{
+    await img.decode();ctx.drawImage(img,0,340,img.width,img.width*9/16,0,0,1280,720);
+    window.trackStream=canvas.captureStream(10);return trackStream;
+   };
+  });
+  await p.click("#castCenter");await p.waitForSelector("#castStage.playing");
+  await p.click("#castFull");
+  await p.waitForFunction(()=>document.fullscreenElement);
+  const update=async()=>{record.rev++;await wait();};
+  record.matches.push(match);
+  Draft.apply(match,1,values.shift());await update();
+  assert.equal(await p.innerText(".onDesk strong"),"マップ PICK");
+  for(const v of values.slice(0,-1))Draft.apply(match,1,v);
+  await update();
+  const snap=async n=>{if(preview){await p.waitForTimeout(1600);await p.screenshot({path:preview+"/"+n+".png"})}};
+  assert.equal(await p.innerText(".onDesk strong"),"ハンター PICK");await snap("draft");
+  Draft.apply(match,1,values.at(-1));await update();
+  assert.equal(await p.locator(".onScore").count(),2);await snap("live");
+  await p.keyboard.press("3");await snap("bp-cast");
+  await p.keyboard.press("4");await snap("lineup");
+  await p.keyboard.press("6");
+  assert.equal(await p.innerText(".cphase strong"),"試合中");
+  assert.equal(await p.innerText(".cright .cpick b"),"血の女王");
+  assert.equal(await p.innerText(".cleft .crole span"),"蒼月");
+  assert.equal(await p.locator(".taken").count(),5);
+  assert(await p.evaluate(()=>document.querySelector("video").srcObject===trackStream&&trackStream.active));
+  if(preview){
+   await p.waitForTimeout(2400);await p.screenshot({path:preview+"/cast.png"});
+   console.log(await p.evaluate(()=>Array.from(document.images).map(i=>i.naturalWidth)));
+  }
+  await p.evaluate(()=>document.exitFullscreen());
+  await p.click("#castOBS");
+  const obsUrl=await p.evaluate(()=>navigator.clipboard.readText());
+  assert.equal(obsUrl,origin+"?view=overlay#~"+key);
+  const obs=await open(obsUrl);
+  await obs.waitForSelector("#castBoard");assert.equal(await obs.locator("video").count(),0);
+  for(const [width,height] of [[1280,720],[1920,1080]]){
+   await obs.setViewportSize({width,height});
+   await obs.waitForTimeout(320);
+   const png=PNG.sync.read(await obs.screenshot({omitBackground:true}));
+   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const inside=x>=width*.075&&x<width*.925&&y>=height*.075&&y<height*.925;
+    if(png.data[(y*width+x)*4+3]!==Number(!inside)*255)throw Error("alpha mismatch "+x+","+y);
+   }
+  }
+  console.log("OBS alpha verified at both sizes");
+  match.sets[1].halves[0]=2;
+  await update();
+  assert.equal(await p.innerText(".cleft .crole span"),"紅蓮");
+  assert.equal(await p.locator(".taken").count(),0);
+  assert.match(await p.innerText(".cset span"),/後半/);
+  await p.keyboard.press("1");await p.click("#castStop");assert(await p.evaluate(()=>!trackStream.active));
+  match.sets[1].halves[1]=0;
+  await update();assert.equal(await p.innerText(".onResultTeam.club0 strong:first-child"),"WIN");await p.bringToFront();await p.click("#castFull");await p.waitForFunction(()=>document.fullscreenElement);await snap("finish");
+  const bad=await open(origin+"?view=cast#~"+edit);
+  await bad.getByText("配信リンクが無効",{exact:false}).waitFor();
+  assert.equal(await bad.locator("#production").count(),0);
+  assert.deepEqual(errors,[]);console.log("viewer-only, capture, fullscreen, updates, swap, stop, victory OK");
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

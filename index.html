@@ -10,16 +10,22 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css?v=10">
 <link rel="stylesheet" href="./custom.css?v=6">
+<link rel="stylesheet" href="./broadcast.css?v=1">
+<script>
+const broadcastMode=new URLSearchParams(location.search).get("view");
+if(["cast","overlay"].includes(broadcastMode))document.documentElement.dataset.cast=broadcastMode;
+</script>
 <script defer src="./config.js?v=8"></script>
 <script defer src="./score.js?v=5"></script>
 <script defer src="./icons.js?v=3"></script>
-<script defer src="./catalog.js?v=4"></script>
+<script defer src="./catalog.js?v=5"></script>
 <script defer src="./draft.js?v=6"></script>
 <script defer src="./draft-ui.js?v=10"></script>
-<script defer src="./room.js?v=10"></script>
+<script defer src="./room.js?v=11"></script>
 <script defer src="./custom.js?v=10"></script>
 <script defer src="./results-image.js?v=10"></script>
-<script defer src="./app.js?v=10"></script>
+<script defer src="./broadcast.js?v=1"></script>
+<script defer src="./app.js?v=11"></script>
 </head>
 <body>
 <header><div class="wrap bar">

@@ -49,12 +49,14 @@ function pageArt(values,key){
  return {home,history,rules}[key];
 }
 function render(){
+ if(Broadcast.active)return Broadcast.render(state);
  page = Object.hasOwn(tabs,location.hash.slice(1).split("~")[0]) ? location.hash.slice(1).split("~")[0] : "home";
  const m = current();
  $(".brand").href="#home"+Room.suffix;
  document.title = state.title+" | 荘園記録室";
  $("#nav").innerHTML = Object.entries(tabs).map(([k,v])=>`<a href="#${k}${esc(Room.suffix)}" ${page===k?'aria-current="page"':""}>${v}</a>`).join("");
  $("#actions").innerHTML = `<span class="roomNote">${esc(cloud?Room.label:"端末内のみ")}</span>`+
+  (cloud&&Room.castLink("cast")?`<a class="outline castLink" href="${esc(Room.castLink("cast"))}" target="_blank" rel="noopener noreferrer">${icon("eye",17)} 配信</a>`:"")+
   (!admin?'<span class="chip">観戦専用</span>':button("share",icon("share",16)+" 共有","outline")+
     button("settings",icon("gear",21),"plain",'aria-label="運営設定" title="運営設定"'));
  const hero = $("#hero");
@@ -362,15 +364,19 @@ function editSet(i){
 }
 function share(){
  if(!cloud)return dialog("共同管理と観戦",`<p>現在はこの端末だけに保存しています。共同管理には主催者の専用管理リンクで入り、右上の「共有」を開いてください。</p><p>主催者は専用ファイル「manor-links.html」から管理画面を開けます。以前の記録は共有先が空のときにコピーできます。</p>`);
- const field=(view,label)=>`<label>${label}<div class="linkField"><input readonly id="url${Number(view)}" value="${esc(Room.link(view))}">${button("copy","コピー","outline",'data-i="'+Number(view)+'"')}</div></label>`;
+ const field=(id,label,url)=>`<label>${label}<div class="linkField"><input readonly id="url${id}" value="${esc(url)}">${button("copy","コピー","outline",'data-i="'+id+'"')}</div></label>`;
  dialog("大会リンクを共有",`
- ${field(true,"観戦リンク ・ 閲覧専用")}
+ ${field(1,"観戦リンク ・ 閲覧専用",Room.link(true))}
  <p>参加者にはこちらを渡してください。全試合の進行と選手名・結果を自動更新します。</p>
  <a class="outline" href="${esc(Room.link(true))}" target="_blank" rel="noopener noreferrer">観戦画面を開く</a>
  <hr>
+ ${field(2,"配信用リンク ・ ゲーム画面と合成",Room.castLink("cast"))}
+ <p>配信PCでこのリンクを開き、第五人格のウィンドウを選んでください。OBS用のURLも配信画面からコピーできます。</p>
+ <a class="outline" href="${esc(Room.castLink("cast"))}" target="_blank" rel="noopener noreferrer">配信画面を開く</a>
+ <hr>
  <details><summary>管理リンクを表示 ・ 運営メンバー専用</summary>
  <p>このリンクを持つ人は、どの端末からでも同じ大会の設定・記録の編集や削除ができます。参加者への転送や公開は避けてください。</p>
- ${field(false,"管理リンク ・ 共同編集")}</details>
+ ${field(0,"管理リンク ・ 共同編集",Room.link(false))}</details>
  <p>主催者が画面を閉じても共有は続きます。同じ項目で変更が重なると、先に保存した内容を優先します。</p>`);
 }
 document.addEventListener("click",async e=>{

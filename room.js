@@ -16,6 +16,14 @@ const Room=(()=>{
  const {url,publishableKey}=window.manorConfig;
  let timer,fetching=false,denied=false,editor=false,online=false;
  const label=()=>!shared?"":denied?"リンク無効":!online?"再接続中":editor?"共同管理中":"観戦中";
+ function castLink(mode){
+  const code=sharedLinks?.[1] || (editor&&compact ? "" : view);
+  if(!isShort(code)&&!valid(code))return "";
+  const u=new URL(location.href);
+  u.search="?view="+mode;
+  u.hash="~"+code;
+  return u.href;
+ }
  function link(watch){
   if(!watch&&!editor)throw Error("管理リンクが必要です。");
   const u=new URL(location.href);
@@ -38,12 +46,14 @@ const Room=(()=>{
   if(invalid){
    denied=true;editor=false;admin=false;ready=false;
    clearTimeout(timer);
+   if(Broadcast.active)return Broadcast.invalid();
    modal.close();
    $("#actions").innerHTML="";
    $("#hero").innerHTML="";
    $("#content").innerHTML='<section class="panel empty">リンクが無効です。主催者から受け取った最新のリンクを開いてください。</section>';
    $("#foot").textContent="";
   }else if(ready)render();
+  else if(Broadcast.active)Broadcast.waiting();
   else $("#content").textContent="共有サーバーに再接続中です…";
  }
  async function rpc(seen,proposed=null){
@@ -65,7 +75,7 @@ const Room=(()=>{
  }
  function accept(out){
   if(denied)return;
-  if(out.status==="denied"){disconnected(true);return;}
+  if(out.status==="denied"||Broadcast.active&&out.editor){disconnected(true);return;}
   if(out.editor&&wantsEdit&&Array.isArray(out.links)&&out.links.length===2&&out.links.every(isShort))sharedLinks=out.links;
   const refresh=!online||!ready;
   online=true;
@@ -84,7 +94,7 @@ const Room=(()=>{
   catch{disconnected();}
   finally{
    fetching=false;
-   if(!denied)timer=setTimeout(poll,document.hidden?20000:online?2000:5000);
+   if(!denied)timer=setTimeout(poll,document.hidden&&!Broadcast.active?20000:online?2000:5000);
   }
  }
  async function write(d,rev){
@@ -99,12 +109,12 @@ const Room=(()=>{
  }
  function init(){
   if(!compact&&(!valid(view)||ticket.split(".").length>2||edit!==undefined&&!valid(edit)))return disconnected(true);
-  if(params.has("view")&&edit)return location.replace(link(true));
+  if(params.has("view")&&edit)return location.replace(Broadcast.active?castLink(params.get("view")):link(true));
   window.addEventListener("online",poll);
   window.addEventListener("offline",()=>disconnected());
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
   return poll();
  }
  window.addEventListener("hashchange",()=>{if(fragment()!==ticket)location.reload();});
- return {shared,init,link,write,suffix,get online(){return online;},get label(){return label();}};
+ return {shared,init,link,castLink,write,suffix,get online(){return online;},get label(){return label();}};
 })();

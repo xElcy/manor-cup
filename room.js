@@ -5,10 +5,13 @@ const Room=(()=>{
  const fragment=()=>location.hash.split("~")[1]||"";
  const ticket=fragment();
  const shared=!!ticket||params.has("view");
+ const isShort=s=>/^[A-Za-z0-9_-]{22}$/.test(s||"");
+ const compact=isShort(ticket);
  const [view,edit]=ticket.split(".");
+ let sharedLinks;
  const valid=key=>/^[a-f0-9]{64}$/.test(key||"");
- const wantsEdit=params.has("admin")&&!params.has("view")&&valid(edit);
- const key=wantsEdit?edit:view;
+ const wantsEdit=!params.has("view")&&(compact||params.has("admin")&&valid(edit));
+ const key=compact?ticket:wantsEdit?edit:view;
  const suffix=ticket?"~"+ticket:"";
  const {url,publishableKey}=window.manorConfig;
  let timer,fetching=false,denied=false,editor=false,online=false;
@@ -16,6 +19,16 @@ const Room=(()=>{
  function link(watch){
   if(!watch&&!editor)throw Error("管理リンクが必要です。");
   const u=new URL(location.href);
+  if(sharedLinks){
+   const code=sharedLinks[watch?1:0];
+   if(u.origin==="https://xelcy.github.io"&&u.pathname.startsWith("/manor-cup/")){
+    return u.origin+"/v/#"+code;
+   }
+   u.search="";
+   u.hash="~"+code;
+   return u.href;
+  }
+  if(compact)throw Error("リンクを取得できません。再読み込みしてください。");
   u.search=watch?"?view=1":"?admin=1";
   u.hash="home~"+(watch?view:ticket);
   return u.href;
@@ -53,6 +66,7 @@ const Room=(()=>{
  function accept(out){
   if(denied)return;
   if(out.status==="denied"){disconnected(true);return;}
+  if(out.editor&&wantsEdit&&Array.isArray(out.links)&&out.links.length===2&&out.links.every(isShort))sharedLinks=out.links;
   const refresh=!online||!ready;
   online=true;
   editor=out.editor===true&&wantsEdit;
@@ -84,7 +98,7 @@ const Room=(()=>{
   return false;
  }
  function init(){
-  if(!valid(view)||ticket.split(".").length>2||edit!==undefined&&!valid(edit))return disconnected(true);
+  if(!compact&&(!valid(view)||ticket.split(".").length>2||edit!==undefined&&!valid(edit)))return disconnected(true);
   if(params.has("view")&&edit)return location.replace(link(true));
   window.addEventListener("online",poll);
   window.addEventListener("offline",()=>disconnected());

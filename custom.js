@@ -290,7 +290,7 @@ function scoreTable(points){
 function rules(){
  const m=current(), target=m||state.preset||{bo:3,bp:true};
  const cfg=target.rules||Draft.base();
- return heading("大会ルール","RULES",admin?button("custom","初期設定","outline"):"")+`
+ return heading("大会ルール",admin?button("custom","初期設定","outline"):"")+`
  <section class="panel rules"><div class="ruleCaption">${m?team(m,0)+" vs "+team(m,1):"次の対戦の初期設定"}　BO${target.bo}
  ${admin&&m?button("editMatch","対戦設定","text"):""}</div>
  <h3>前後半の配点</h3>

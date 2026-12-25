@@ -20,15 +20,33 @@ const team = (m,t) => esc(m.teams[t]);
 const setName = (m,i) => i === m.bo ? "延長戦" : "SET "+pad(i+1);
 const artUrl = i => "./art/"+i+".jpg";
 const button = (action,text,cls="",attrs="") => `<button type="button" class="${cls}" data-act="${action}" ${attrs}>${text}</button>`;
-const heading = (title,sub,action="") => `<div class="heading"><h2>${title}</h2><span class="en">${sub}</span><i></i>${action}</div>`;
+const heading = (title,action="") => `<div class="heading"><h2>${title}</h2><i></i>${action}</div>`;
 const chip = s => `<span class="chip ${["進行中","延長戦","判定待ち"].includes(s)?"live":s==="終了"?"final":""}">${esc(s)}</span>`;
 const tag = (t,n) => `<span class="c${t}">${n}</span>`;
 const options = (arr,val) => arr.map((x,i)=>`<option value="${i}" ${val===i?"selected":""}>${esc(x)}</option>`).join("");
-const list = (id,arr) => `<datalist id="${id}">${[...new Set(arr.filter(Boolean))].map(x=>`<option value="${esc(x)}"></option>`).join("")}</datalist>`;
+const suggestions = arr => [...new Set(arr.filter(Boolean))].map(x=>`<option value="${esc(x)}"></option>`).join("");
+const list = (id,arr) => `<datalist id="${id}">${suggestions(arr)}</datalist>`;
+const recordedPlayers=()=>state.matches.flatMap(x=>x.sets.flatMap(y=>(y.details||[]).flatMap(d=>d?.players||[])));
+function refreshSuggestions(){
+ const teams=modal.querySelector("#teams");
+ if(teams)teams.innerHTML=suggestions(state.matches.flatMap(m=>m.teams));
+ const players=modal.querySelector("#players");
+ if(!players)return;
+ const known=recordedPlayers();
+ players.innerHTML=suggestions(known.map(p=>p.name));
+ modal.querySelector("#chars").innerHTML=suggestions(known.map(p=>p.char));
+}
 function toast(t) {
  clearTimeout(toastTimer);
  $("#notice").textContent=t;
  toastTimer=setTimeout(()=>$("#notice").textContent="",3800);
+}
+const artField={home:"art",history:"historyArt",rules:"rulesArt"};
+function pageArt(values,key){
+ const home=values.art;
+ const history=values.historyArt||(home===7?4:7);
+ const rules=values.rulesArt||[6,2,5].find(i=>i!==home&&i!==history);
+ return {home,history,rules}[key];
 }
 function render(){
  page = Object.hasOwn(tabs,location.hash.slice(1).split("~")[0]) ? location.hash.slice(1).split("~")[0] : "home";
@@ -40,14 +58,23 @@ function render(){
   (!admin?'<span class="chip">観戦専用</span>':button("share",icon("share",16)+" 共有","outline")+
     button("settings",icon("gear",21),"plain",'aria-label="運営設定" title="運営設定"'));
  const hero = $("#hero");
- hero.dataset.art = state.art;
- hero.style.setProperty("--art","url("+artUrl(state.art)+")");
+ const art=pageArt(state,page);
+ const changed=hero.dataset.page!==page;
+ if(changed||Number(hero.dataset.art)!==art){
+  hero.dataset.page=page;
+  hero.dataset.art=art;
+  hero.style.setProperty("--art","url("+artUrl(art)+")");
+  if(!matchMedia("(prefers-reduced-motion: reduce)").matches){
+   hero.animate([{opacity:.58},{opacity:1}],{duration:360,easing:"ease-out"});
+   if(changed)$("#content").animate([{opacity:.45,transform:"translateY(5px)"},{opacity:1,transform:"none"}],{duration:240,easing:"ease-out"});
+  }
+ }
  const title=esc(state.title);
- hero.innerHTML = `<div class="wrap intro"><div class="kicker en">IDENTITY V &nbsp; CUSTOM MATCH</div>
+ hero.innerHTML = `<div class="wrap intro"><div class="kicker en">Identity V</div>
  <h1>${admin?button("rename","<span>"+title+"</span>"+icon("pencil",20),"editTitle",'title="大会名を変更" aria-label="大会名を変更　'+title+'"'):title}</h1>
  ${m ? `<div class="meta">${icon("date",16)}${esc(m.date.replaceAll("-","."))}<b></b>${icon("swords",17)}BO${m.bo}<b></b>${icon("cup",17)}第${(selected ?? state.matches.length-1)+1}対戦</div>`:""}</div>`;
  $("#content").innerHTML = page==="rules" ? rules() : page==="history" ? historyPage() : m ? board(m) :
-   `<section class="panel empty lobby"><div class="en lobbyLabel">${admin?"MATCH SETUP":"WAITING FOR MATCH"}</div><h2>${admin?"最初の対戦を登録":"対戦の準備中です"}</h2>${admin ? `<p>BAN・PICKや配点を設定して、両チームを登録しましょう。</p><div class="lobbyBtns">${button("custom",icon("gear",16)+" カスタム設定","outline")}${newButton()}</div>`:"運営が対戦を登録すると自動で表示されます。"}</section>`;
+   `<section class="panel empty lobby"><h2>${admin?"第1対戦の準備":"対戦開始までお待ちください"}</h2>${admin ? `<p>${"BO"+(state.preset?.bo||3)}　／　${state.preset?.bp===false?"結果のみ入力":"BAN・PICKあり"}　／　${(state.preset?.rules.points||Score.points).join("・")} 点</p><div class="lobbyBtns">${button("custom",icon("gear",16)+" カスタム設定","outline")}${newButton()}</div>`:"対戦が決まると、この画面に表示されます。"}</section>`;
  if(cloud&&admin&&!state.rev&&page==="home"&&localRecord()){
   $("#content").insertAdjacentHTML("afterbegin",`<div class="past">この端末に以前の記録があります。${button("importLocal","共有先にコピー","outline")}</div>`);
  }
@@ -67,7 +94,7 @@ function board(m) {
  ${side(1)}
  </section>${winner}
  ${m.bp && r.next>=0 ? draftBoard(m,r.next):""}
- ${heading("セット別結果","SET RESULTS",mainAction)}
+ ${heading("セット別結果",mainAction)}
  <div class="cards">${r.rows.map((row,i)=>{
   const s = m.sets[i] || Score.emptySet(), mapImage=Catalog.map.find(c=>c.name===s.map);
   const has = row.halves.some(Boolean);
@@ -80,13 +107,14 @@ function board(m) {
  ${admin?`<div class="bottom">${button("editMatch",icon("pencil",15)+"対戦設定","text")}${!r.done?newButton():""}</div>`:""}`;
 }
 function historyPage(){
- return heading("対戦履歴","MATCH HISTORY",admin?newButton():"") + (state.matches.map((m,i)=>{
+ return heading("対戦履歴",admin?newButton():"") + (state.matches.map((m,i)=>{
  const r=Score.result(m);
  return `<button class="panel record" data-act="pick" data-i="${i}"><span>${esc(m.date)}　BO${m.bo}</span>${chip(r.status)}
  <strong>${tag(0,team(m,0))}　${r.wins.join(" : ")}　${tag(1,team(m,1))}</strong>
  <span>合計 ${r.total.join(" : ")}　${r.done?team(m,r.winner)+" 勝利":""}</span>${icon("right")}</button>`;
  }).reverse().join("")||"<p>まだ対戦がありません。</p>");
 }
+modal.addEventListener("cancel",e=>{if(busy)e.preventDefault();});
 function dialog(title,body,save="",fn){
  if (modal.open) modal.close();
  delete modal.dataset.detail;
@@ -99,25 +127,65 @@ function dialog(title,body,save="",fn){
   if(!fn || busy)return;
   busy=true;
   const btn=modal.querySelector('[type=submit]');
+  const form=e.target;
   btn.disabled=true;
-  try { await fn(new FormData(e.target)); modal.close(); }
-  catch(err) { $(".error").textContent=err.message; }
-  finally{ busy=false; btn.disabled=false; }
+  form.inert=true;
+  form.setAttribute("aria-busy","true");
+  try { await fn(new FormData(form)); if(form.isConnected)modal.close(); }
+  catch(err) {
+   if(form.isConnected&&modal.open)form.querySelector(".error").textContent=err.message;
+   else toast(err.message);
+  }
+  finally{ busy=false; form.inert=false; form.removeAttribute("aria-busy"); btn.disabled=false; }
  };
  modal.showModal();modal.scrollTop=0;
 }
 // A dialog keeps the snapshot it opened on. Only merge independent records.
 function mergeChanges(base,draft,latest){
- const conflict=()=>{throw Error("同じ記録を他の管理者が更新しました。最新の内容を確認して、画面を開き直してください。");};
+ const conflict=()=>{throw Error("他の管理者が同じ項目を更新しました。今回の変更は保存されていません。最新の記録を開き直してください。");};
  // Postgres JSONB may return object keys in a different order.
  const equal=(a,b)=>{
   if(a===b)return true;
   if(!a||!b||typeof a!=="object"||typeof b!=="object"||Array.isArray(a)!==Array.isArray(b))return false;
   return Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&equal(a[k],b[k]));
  };
+ // Treat score changes and individual outcomes as one unit. Separate player slots
+ // can be combined only if the match, sides and draft history have not changed.
+ function combine(old,mine,theirs){
+  if(equal(old,mine)||equal(mine,theirs))return theirs;
+  if(equal(old,theirs))return mine;
+  conflict();
+ }
+ function mergeMatch(old,mine,theirs){
+  if(equal(old,theirs)||equal(mine,theirs))return mine;
+  if(!old.sets)conflict();
+  const structure=m=>({...m,sets:m.sets.map(({details,halves,...s})=>s)});
+  if(!equal(structure(old),structure(mine))||!equal(structure(old),structure(theirs)))conflict();
+  const result=structuredClone(theirs);
+  old.sets.forEach((base,i)=>{
+   const left=mine.sets[i],right=theirs.sets[i],dest=result.sets[i];
+   if(equal(base,left)||equal(left,right))return;
+   if(equal(base,right)){result.sets[i]=left;return;}
+   const outcomes=s=>[s.halves,...[0,1].map(k=>Array.from({length:4},(_,j)=>s.details?.[k]?.players[j].out||""))];
+   const [counts,...outs]=combine(outcomes(base),outcomes(left),outcomes(right));
+   dest.halves=counts;
+   dest.details=[0,1].map(k=>{
+    const entries=[base,left,right].map(s=>s.details?.[k]);
+    const field=read=>combine(...entries.map(x=>read(x)||""));
+    const players=Array.from({length:5},(_,j)=>{
+     const [name,char]=combine(...entries.map(x=>[x?.players[j].name||"",x?.players[j].char||""]));
+     return {name,char,out:outs[k][j]||""};
+    });
+    const time=field(x=>x?.time),banS=field(x=>x?.banS),banH=field(x=>x?.banH);
+    return time||banS||banH||players.some(p=>p.name||p.char||p.out)?{time,banS,banH,players}:null;
+   });
+  });
+  Score.result(result);
+  return result;
+ }
  if(base.rev===latest.rev)return draft;
  const out=structuredClone(latest);
- for(const k of ["title","art","preset"]){
+ for(const k of ["title","art","historyArt","rulesArt","preset"]){
   if(equal(base[k],draft[k]))continue;
   if(!equal(base[k],latest[k])&&!equal(draft[k],latest[k]))conflict();
   out[k]=draft[k];
@@ -128,12 +196,11 @@ function mergeChanges(base,draft,latest){
    if(base.matches.length!==draft.matches.length||latest.matches.length!==base.matches.length)conflict();
    base.matches.forEach((old,i)=>{
     if(equal(old,draft.matches[i]))return;
-    if(!equal(old,latest.matches[i]))conflict();
-    out.matches[i]=draft.matches[i];
+    out.matches[i]=mergeMatch(old,draft.matches[i],latest.matches[i]);
    });
   }
  }
- return out;
+ return equal(out,latest)?latest:out;
 }
 async function commit(change,msg="保存しました",requireEmpty=false){
  if(!admin || !ready) throw Error("運営権限を確認してください。");
@@ -143,6 +210,7 @@ async function commit(change,msg="保存しました",requireEmpty=false){
   if(requireEmpty&&state.rev!==0)throw Error("すでに共有先に記録があります。コピーを中止しました。");
   const prev=state.rev;
   const d=mergeChanges(base,draft,state);
+  if(d===state){toast("同じ内容がすでに保存されています。");return;}
   d.rev=prev+1;d.updated=Date.now();
   if(cloud){
    if(!await Room.write(d,prev))continue;
@@ -166,7 +234,8 @@ function importLocal(){
  const local=localRecord();
  if(!local||state.rev!==0)return toast("空の共有先にのみコピーできます。");
  dialog("端末の記録をコピー",`<p>「${esc(local.title)}」の${local.matches.length}対戦と設定を共有サーバーにコピーします。選手名を含む全試合の記録がリンクを持つ人に表示されます。端末の元データは残ります。</p>`,"コピーする",()=>commit(d=>{
-  d.title=local.title;d.art=local.art;d.matches=local.matches;
+  d.title=local.title;d.art=local.art;
+  for(const k of ["historyArt","rulesArt"])if(local[k])d[k]=local[k];d.matches=local.matches;
   if(local.preset)d.preset=local.preset;
  },"共有サーバーへコピーしました",true));
 }
@@ -184,14 +253,31 @@ function renameTournament(){
  input.focus();
  input.select();
 }
-function settings(values=state){
+function settings(values=state,base=state){
+ const galleries=Object.entries(artField).map(([key,field])=>{
+  const selectedArt=pageArt(values,key);
+  return `<div class="gallery" data-gallery="${key}" ${key===page?"":"hidden"}>${[9,7,4,1,2,3,5,6,8].map(i=>`<label><input type="radio" name="${field}" value="${i}" ${selectedArt===i?"checked":""}><img src="${artUrl(i)}" alt="${names[i]}" loading="lazy"><span>${names[i]}</span></label>`).join("")}</div>`;
+ }).join("");
  dialog("大会設定",`${titleField(values.title)}
  <div class="tools">${current()?button("imageExport","結果を画像で保存（PNG）","outline"):"<small>対戦を作成すると、結果を画像で保存できます。</small>"}</div>
- <h4>背景イラスト</h4><div class="gallery">${[9,7,4,1,2,3,5,6,8].map(i=>`<label><input type="radio" name="art" value="${i}" ${values.art===i?"checked":""}><img src="${artUrl(i)}" alt="${names[i]}" loading="lazy"><span>${names[i]}</span></label>`).join("")}</div>
+ <h4>ページごとの背景</h4>
+ <div class="ruleTypes galleryTabs">${Object.entries(tabs).map(([key,label])=>`<button type="button" data-art-page="${key}" aria-pressed="${key===page}">${label}</button>`).join("")}</div>
+ ${galleries}
  <div class="tools">${button("custom","カスタム設定","outline")}${newButton()}${current()?button("editMatch","対戦設定","outline"):""}</div>
  <p>${cloud?"管理・観戦リンクを持つ人には選手名を含む記録が表示されます。":"データはこのブラウザだけに保存されます。"}</p>`,"設定を保存",f=>commit(d=>{
- d.title=readTitle(f); d.art=Number(f.get("art"));
+ d.title=readTitle(f);
+ for(const [key,field] of Object.entries(artField)){
+  const value=Number(f.get(field));
+  if(value!==pageArt(base,key))d[field]=value;
+ }
  }));
+ formBase=base;
+ $(".galleryTabs").onclick=e=>{
+  const key=e.target.dataset.artPage;
+  if(!key)return;
+  for(const b of modal.querySelectorAll("[data-art-page]"))b.setAttribute("aria-pressed",String(b.dataset.artPage===key));
+  for(const box of modal.querySelectorAll("[data-gallery]"))box.hidden=box.dataset.gallery!==key;
+ };
 }
 function detail(i){
  const m=current(), s=m.sets[i]||Score.emptySet(), r=Score.result(m), row=r.rows[i];
@@ -210,7 +296,7 @@ function editSet(i){
  const locked=m.bp && (i>Score.result(m).next && Score.result(m).next>=0 || !s.halves.some(n=>n>=0) && Draft.read(m,i).next);
  if(locked)return toast("先にBAN・PICKを完了してください。");
  const pending=m.bp && (s.halves[0]<0 || !!Draft.read(m,i).next);
- const known=state.matches.flatMap(x=>x.sets.flatMap(y=>(y.details||[]).flatMap(d=>d?.players||[])));
+ const known=recordedPlayers();
  const halves = sides.map((side,k)=>{
  if(pending && k===1)return '<p>後半の結果は後半のBAN・PICKが終わると入力できます。</p>';
  const d=s.details?.[k];
@@ -285,11 +371,12 @@ function share(){
  <details><summary>管理リンクを表示 ・ 運営メンバー専用</summary>
  <p>このリンクを持つ人は、どの端末からでも同じ大会の設定・記録の編集や削除ができます。参加者への転送や公開は避けてください。</p>
  ${field(false,"管理リンク ・ 共同編集")}</details>
- <p>主催者が画面を閉じても共有は続きます。同じ対戦を同時に編集したときは、先に保存された内容を優先します。</p>`);
+ <p>主催者が画面を閉じても共有は続きます。同じ項目で変更が重なると、先に保存した内容を優先します。</p>`);
 }
 document.addEventListener("click",async e=>{
  const b=e.target.closest("[data-act]");
  if(!b||busy)return;
+ if(e.detail>1&&["selectBP","undoBP"].includes(b.dataset.act))return;
  const act=b.dataset.act, i=Number(b.dataset.i), idx=selected??state.matches.length-1;
  if(act==="close")return modal.close();
  if(act==="share"&&admin)return share();
@@ -336,6 +423,7 @@ function receive(d){
  const changedMatch=d.matches.length!==state.matches.length;
  if(selected!==null && changedMatch)selected=null;
  state=d;ready=true;render();
+ if(modal.open)refreshSuggestions();
  if(modal.open && modal.dataset.detail!==undefined){
   const i=Number(modal.dataset.detail), scroll=modal.scrollTop;
   if(changedMatch || !current() || !Score.result(current()).rows[i])modal.close();

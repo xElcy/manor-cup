@@ -1,0 +1,109 @@
+// Run with Playwright and Chrome. All requests, including database writes, stay inside the test.
+const {chromium}=require("playwright"),assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path");
+const root=path.resolve(__dirname,"..");
+(async()=>{
+ const browser=await chromium.launch({channel:"chrome",headless:true});
+ try{
+  const origin="https://cup.test/",keys=["A".repeat(22),"B".repeat(22)];
+  const errors=[];
+  let record=null,writes=0,conflicts=0,hold=false,queue=[];
+  function reply(body){
+   const editor=body.access_key===keys[0],rev=record?.rev??0;
+   if(body.proposed){
+    if(!editor)return {status:"denied"};
+    if(rev!==body.seen){conflicts++;return {status:"conflict",data:record,rev,editor};}
+    writes++;record=body.proposed;
+   }
+   return {status:"ok",editor,links:editor?keys:null,rev:record?.rev??0,data:!body.proposed&&body.seen!==rev?record:null};
+  }
+  async function open(role,mobile=false){
+   const ctx=await browser.newContext({viewport:mobile?{width:375,height:812}:{width:1280,height:840}});
+   const p=await ctx.newPage();p.setDefaultTimeout(7500);
+   p.on("pageerror",e=>errors.push(e.message));
+   await ctx.route("**/*",async route=>{
+    const req=route.request(),url=new URL(req.url());
+    if(url.pathname==="/rest/v1/rpc/manor_sync"){
+     const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"apikey,content-type","Access-Control-Allow-Methods":"POST,OPTIONS"};
+     if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
+     const body=req.postDataJSON();
+     if(hold&&body.proposed)await new Promise(resolve=>{
+      queue.push(resolve);
+      if(queue.length===2){hold=false;queue.splice(0).forEach(done=>done());}
+     });
+     return route.fulfill({json:reply(body),headers});
+    }
+    if(url.origin!==origin.slice(0,-1))return route.abort();
+    const file=path.join(root,url.pathname==="/"?"/index.html":url.pathname);
+    if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.abort();
+    return route.fulfill({path:file});
+   });
+   await p.goto(origin+"#~"+keys[role]);await p.waitForSelector(".lobby");
+   return p;
+  }
+  const [a,b,v]=await Promise.all([open(0),open(0,true),open(1,true)]);
+  const click=(p,act)=>p.locator('[data-act="'+act+'"]:visible').first().click();
+  const submit=p=>p.locator("dialog [type=submit]").click();
+  const wait=async(p,n)=>p.waitForFunction(n=>state.rev>=n,n);
+  const settled=p=>p.waitForFunction(()=>!busy);
+  const together=async f=>{hold=true;await Promise.all([f(a),f(b)]);await Promise.all([settled(a),settled(b)]);assert(!hold);};
+  const sync=async()=>Promise.all([a,b,v].map(p=>wait(p,record.rev)));
+  assert.equal(await v.locator("[data-act=new],[data-act=settings],[data-act=share]").count(),0);
+  async function create(bp){
+   await click(a,"new");await a.fill("[name=t0]","青");await a.fill("[name=t1]","赤");
+   await a.selectOption("[name=bp]",bp);await submit(a);await settled(a);await sync();
+  }
+  async function fields(p){
+   await click(p,"input");await p.locator("dialog details summary").first().click();
+  }
+  await create("0");
+  await Promise.all([fields(a),fields(b)]);
+  await a.fill('[name="p0-0"]',"花");await b.fill('[name="p0-1"]',"月");
+  await together(submit);await sync();
+  const players=()=>record.matches[0].sets[0].details[0].players;
+  assert.deepEqual(players().slice(0,2).map(p=>p.name),["花","月"]);
+  console.log("independent player fields ok");
+  await Promise.all([fields(a),fields(b)]);
+  await a.fill('[name="p0-0"]',"風");await b.fill('[name="p0-0"]',"雪");
+  const before=writes;
+  await together(submit);await sync();assert.equal(writes,before+1);
+  const loser=await a.locator("dialog[open]").count()?a:b;
+  assert.match(await loser.innerText(".error"),/他の管理者/);
+  assert.notEqual(await loser.inputValue('[name="p0-0"]'),players()[0].name);
+  await loser.keyboard.press("Escape");
+  console.log("same player conflict retained input");
+  await Promise.all([fields(a),fields(b)]);
+  await a.fill('[name="p0-2"]',"星");await b.fill('[name="p0-3"]',"海");
+  await submit(a);await settled(a);await sync();
+  assert.equal(await b.inputValue('[name="p0-3"]'),"海");
+  assert.equal(await b.locator('#players option[value="星"]').count(),1);
+  await submit(b);await settled(b);await sync();
+  assert.deepEqual(players().slice(2,4).map(p=>p.name),["星","海"]);
+  console.log("live suggestions and pending form ok");
+  await create("1");
+  await together(p=>p.locator('[data-act=selectBP]:enabled').nth(p===a?0:1).click());
+  await sync();assert.equal(record.matches[1].sets[0].draft.length,1);
+  assert.equal(await v.locator("[data-act=selectBP]").count(),0);
+  console.log("draft conflict ok");
+  const priorUndo=writes;
+  await together(p=>click(p,"undoBP"));
+  assert.equal(writes,priorUndo+1);await sync();
+  assert.equal(record.matches[1].sets[0].draft.length,0);
+  await click(a,"rename");await click(b,"settings");
+  await a.fill("[name=title]","秋の杯");
+  await b.locator(".gallery label").nth(1).click();
+  await together(submit);await sync();
+  assert.equal(record.title,"秋の杯");assert.equal(record.art,7);
+  await v.reload();await wait(v,record.rev);
+  assert.equal(await v.innerText("h1"),record.title);
+  const arts=[];
+  for(const i of [0,1,2,0]){
+   await a.locator("nav a").nth(i).click();
+   await a.waitForFunction(i=>document.querySelectorAll("nav a")[i].hasAttribute("aria-current"),i);
+   arts.push(await a.getAttribute("#hero","data-art"));
+  }
+  assert.equal(new Set(arts).size,3);assert.equal(arts[0],arts[3]);
+  assert(conflicts>=4);assert.deepEqual(errors,[]);
+  console.log({writes,conflicts,arts});
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

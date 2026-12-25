@@ -11,6 +11,10 @@ create table manor_private.board (
 alter table manor_private.board enable row level security;
 revoke all on manor_private.board from public, anon, authenticated;
 
+alter table manor_private.board
+ add column short_edit text not null default translate(encode(extensions.gen_random_bytes(16),'base64'),'+/=','-_'),
+ add column short_view text not null default translate(encode(extensions.gen_random_bytes(16),'base64'),'+/=','-_'),
+ add constraint distinct_links check (short_edit <> short_view and length(short_edit)=22 and length(short_view)=22);
 create or replace function manor_private.sync_board(access_key text, seen bigint, proposed jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -19,11 +23,11 @@ declare
  can_edit boolean;
  outcome text := 'ok';
 begin
- if access_key is null or access_key !~ '^[0-9a-f]{64}$' then return '{"status":"denied"}'::jsonb; end if;
+ if access_key is null or access_key !~ '^([0-9a-f]{64}|[A-Za-z0-9_-]{22})$' then return '{"status":"denied"}'::jsonb; end if;
  digest := encode(sha256(convert_to(access_key, 'UTF8')), 'hex');
- select * into b from manor_private.board where id=1 and digest in (edit_hash,view_hash);
+ select * into b from manor_private.board where id=1 and (digest in (edit_hash,view_hash) or access_key in (short_edit,short_view));
  if not found then return '{"status":"denied"}'::jsonb; end if;
- can_edit := digest = b.edit_hash;
+ can_edit := digest = b.edit_hash or access_key = b.short_edit;
  if proposed is not null then
    if not can_edit then return '{"status":"denied"}'::jsonb; end if;
    if jsonb_typeof(proposed) is distinct from 'object'
@@ -32,14 +36,15 @@ begin
       or (proposed->'rev') is distinct from to_jsonb(seen+1)
       or octet_length(proposed::text)>2000000 then return '{"status":"invalid"}'::jsonb; end if;
    update manor_private.board set payload=proposed, rev=rev+1
-     where id=1 and rev=seen and edit_hash=digest returning * into b;
+     where id=1 and rev=seen and (edit_hash=digest or short_edit=access_key) returning * into b;
    if not found then
-     select * into b from manor_private.board where id=1 and edit_hash=digest;
+     select * into b from manor_private.board where id=1 and (edit_hash=digest or short_edit=access_key);
      if not found then return '{"status":"denied"}'::jsonb; end if;
      outcome := 'conflict';
    end if;
  end if;
- return jsonb_build_object('status',outcome,'editor',can_edit,'rev',b.rev,
+ return jsonb_build_object('status',outcome,'editor',can_edit,
+   'links',case when can_edit and seen=-1 and proposed is null then jsonb_build_array(b.short_edit,b.short_view) end,'rev',b.rev,
    'data',case when proposed is null and b.rev is distinct from seen or outcome='conflict' then b.payload else null end);
 end;
 $$;

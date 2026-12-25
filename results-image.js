@@ -113,7 +113,8 @@ const ResultsImage=(()=>{
   const matches=state.matches;
   if(!matches.length)return toast("先に対戦を作成してください。");
   const f=new FormData(modal.querySelector("form"));
-  const draft={title:f.get("title"),art:Number(f.get("art"))};
+  const base=formBase;
+  const draft={title:f.get("title"),art:Number(f.get("art")),historyArt:Number(f.get("historyArt")),rulesArt:Number(f.get("rulesArt"))};
   const settingsForImage={...draft,title:draft.title.trim()||state.title};
   let page=0,index=selected??matches.length-1,img=null;
   const choices=matches.map((m,i)=>`<option value="${i}" ${i===index?"selected":""}>第${i+1}対戦　${esc(m.teams.join(" vs "))}　${day(m)}</option>`).reverse().join("");
@@ -143,7 +144,7 @@ const ResultsImage=(()=>{
    output.hidden=save.hidden=false;
    info.textContent=(all&&n>1?"表示中のページを保存します。":"")+"スマホでは画像の長押しでも保存できます。";
   }
-  $("#imageBack").onclick=()=>settings(draft);
+  $("#imageBack").onclick=()=>settings(draft,base);
   let ready=false;
   chooser.onchange=()=>{index=Number(chooser.value);page=0;if(ready)draw();};
   pages.onclick=e=>{

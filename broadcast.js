@@ -129,14 +129,21 @@ const Broadcast=(()=>{
     <div class="onDuel">${lineupTeam(side)}${mainMap}${lineupTeam(hu)}</div>${group}${hunter}</div>`;
   const lock='<svg width="30" height="34" viewBox="0 0 30 34" fill="none"><rect x="3" y="13" width="24" height="18" rx="2" fill="currentColor"/><path d="M8 15V9a7 7 0 0 1 14 0v6" stroke="currentColor" stroke-width="4"/><path d="M15 20v5" stroke="black" stroke-width="4"/></svg>';
   function prior(role,team){
-   if(!m?.bp||sv==null)return "";
-   const prev=Draft.sources(m.rules||Draft.base(),"global",i,m.bo);
-   if(!prev.length)return "";
-   return `<div class="onPrior ${role}">グローバルBAN${prev.map(j=>{
-    const s=m.sets[j],half=Number(s.first!==team)^(role==="hunter"?1:0);
-    const picks=s.details?.[half]?.players||[];
-    return `<div><small>S${j+1}</small>${(role==="hunter"?[4]:[0,1,2,3]).map(p=>`<span>${picture(picks[p]?.char)||esc(picks[p]?.char)||lock}</span>`).join("")}</div>`;
-   }).join("")}</div>`;
+   let rows=f.localPrior||[];
+   if(m?.bp){
+    if(sv==null)return "";
+    rows=Draft.sources(m.rules||Draft.base(),"global",i,m.bo).map(j=>{
+     const s=m.sets[j],half=Number(s?.first!==team)^(role==="hunter"?1:0);
+     return {set:j+1,chars:(s?.details?.[half]?.players||[]).map(p=>p?.char)};
+    });
+   }
+   if(!rows.length)return "";
+   const hunter=role==="hunter";
+   return `<div class="onPrior ${role} ${rows.length>=5?"compact":""}">
+    <strong>グローバルBAN</strong>${rows.map(({set,chars})=>{
+     const cards=(hunter?[4]:[0,1,2,3]).map(p=>`<span title="${esc(chars[p]||"未登録")}">${picture(chars[p])||esc(chars[p])||lock}</span>`).join("");
+     return `<div><small>S${set}</small>${hunter?`<b class="${smaller(chars[4],5)}">${line(chars[4]||"―",9)}</b>`:""}${cards}</div>`;
+    }).join("")}</div>`;
   }
   return `<div class="draftRail railLeft club${side}">
    ${prior("survivor",side)}

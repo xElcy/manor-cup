@@ -187,7 +187,7 @@ function readName(sig,dict){
 // Long names may run into both neighbours. Try centred groups of complete
 // strokes instead of cutting all five labels to the width of a portrait.
 function readLabel(im,x,y,s,dict,ban){
- if(!dict)return "";
+ if(!dict)return {name:"",score:0};
  const cx=x+s*.5,cy=y+s*1.13;
  const spans=ink(im,cx,cy,s*(ban?1.65:1.86),s*.194).filter(o=>o.b-o.y>1);
  let best=.42,name="";
@@ -209,7 +209,16 @@ function readLabel(im,x,y,s,dict,ban){
    }
   }
  }
- return name;
+ return {name,score:best};
+}
+// Portrait scores are correlations, not probabilities. A weak resemblance
+// must not suppress a legible label, particularly in a dimmed BAN row.
+function reconcile(face,text){
+ if(!face.name||face.name===text.name)return text.name;
+ if(!text.name)return face.score>=.80?face.name:"";
+ if(face.score<.83)return text.name;
+ if(text.score<.54&&face.score>=.88)return face.name;
+ return null; // Conflicting evidence: leave this slot for review.
 }
 function area(im,{w,t,r}){
  const grid=edges(im,w*.19,w*.81,t+90*r,t+780*r,true,r).filter(o=>o.v>.65).sort((a,b)=>a.i-b.i);
@@ -250,14 +259,15 @@ function tracker(){
    const icons=next.icons.map((o,i)=>({...o,name:vote(o.name,prev.icons[i].name,stable?.icons[i].name)}));
    return stable={...next,icons};
   }
+  if(next.map&&next.map===prev.map&&stable?.map&&stable.map!==next.map)stable=null;
   const picks=next.picks.map((v,i)=>{
-   if(next.empty[i]&&prev.empty[i])return "";
+   if(next.conflicts?.["p"+i]||next.empty[i]&&prev.empty[i])return "";
    return vote(v,prev.picks[i],stable?.picks[i]);
   });
   const bans=next.bans.map((row,j)=>{
    const old=stable?.bans[j]||[];
    if(row.length!==prev.bans[j].length||row.length<old.length)return old;
-   return row.map((v,i)=>vote(v,prev.bans[j][i],old.length===row.length?old[i]:""));
+   return row.map((v,i)=>next.conflicts?.["b"+j+"-"+i]?"":vote(v,prev.bans[j][i],old.length===row.length?old[i]:""));
   });
   const map=vote(next.map,prev.map,stable?.map);
   const phase=vote(next.phase,prev.phase,stable?.phase)||"BAN・PICK";
@@ -271,11 +281,19 @@ function tracker(){
 function insetFrame(im){
  const w=im.width,h=im.height,r=h/935;
  const sides=edges(im,.05*w,.95*w,.17*h,.62*h,true,r).filter(o=>o.v>.74);
- if(sides.length!==2)return;
- const x=Math.min(sides[0].i,sides[1].i),width=Math.abs(sides[0].i-sides[1].i);
- if(width<w*.42||width>w*.84||Math.abs(x+width*.5-w*.5)>.05*w)return;
- const lines=edges(im,x+.1*width,x+.9*width,3,h-4,false,r).filter(o=>o.v>.7);
- const end=lines.find(b=>b.i>h*.59&&lines.some(a=>Math.abs(b.i-a.i-width*824/1536)<width*.006));
+ // A tall BAN column can add extra vertical lines. Select the pair
+ // consistent with the height of the video and the lower strip.
+ const lines=edges(im,w*.27,w*.73,3,h-4,false,r).filter(o=>o.v>.65);
+ let best=Infinity,x,width,end;
+ for(const left of sides)for(const right of sides){
+  const span=right.i-left.i;
+  if(span<w*.42||span>w*.84||Math.abs(left.i+span*.5-w*.5)>.05*w)continue;
+  for(const a of lines)for(const b of lines){
+   if(b.i<h*.59)continue;
+   const error=Math.abs(b.i-a.i-span*824/1536);
+   if(error<best&&error<span*.005){best=error;x=left.i;width=span;end=b;}
+  }
+ }
  if(!end)return;
  const y=Math.max(0,Math.round(end.i-width*824/1536)+3);
  const height=end.i-y-3;
@@ -304,28 +322,37 @@ function reader(catalog){
    const icons=cards.map(({x,y,s})=>{
     const v=norm(patch(im,x,y,s));
     const text=word(im,x+194*r,y+45*r,196*r,32*r);
-    const name=nearest(v,lib,.68)||readName(text,dict?.[0]);
+    const byName=readName(text,dict?.[0]),byFace=nearest(v,lib,.78);
+    const name=byName&&byFace&&byName!==byFace?"":byName||byFace;
     return {name,x:x-62*r,y:y-3*r,w:54*r,h:108*r};
    });
    return {kind:"area",icons};
   }
   if(!dict&&catalog)dict=fonts(catalog);
-  const refs=[],empty=[];
-  function read({x,y,s},role,ban){
+  const refs=[],empty=[],conflicts={};
+  function read({x,y,s},role,ban,index){
    const v=norm(patch(im,x,y,s));
-   const match=nearest(v,samples,.72);
-   const known=!catalog||catalog[role?'hunter':'survivor'].some(c=>c.name===match)?match:'';
-   const label=known||readLabel(im,x,y,s,dict?.[role],ban);
+   const face={name:"",score:.72};
+   for(const sample of samples){
+    const score=dot(v,sample.v);
+    if(score>face.score&&(!catalog||catalog[role?"hunter":"survivor"].some(c=>c.name===sample.name))){
+     face.score=score;face.name=sample.name;
+    }
+   }
+   const text=readLabel(im,x,y,s,dict?.[role],ban);
+   const decision=reconcile(face,text);
+   if(decision===null)conflicts[ban?"b"+role+"-"+index:"p"+index]={face:face.name,text:text.name};
+   const label=decision||"";
    if(!ban)empty.push(label==="未選択");
    const name=label==="未選択"?"":label;
    if(!ban&&name&&role===0)refs.push({v,name});
    return name;
   }
-  const picks=b.picks.map((box,j)=>read(box,Number(j===4),false));
-  const bans=b.bans.map((xs,j)=>xs.map(box=>read(box,j,true)));
+  const picks=b.picks.map((box,j)=>read(box,Number(j===4),false,j));
+  const bans=b.bans.map((xs,j)=>xs.map((box,k)=>read(box,j,true,k)));
   const map=readName(word(im,w*.5,t+122*r,w*.42,36*r),dict?.[2]);
   const phase=stageName(im,b,picks,bans);
-  return {kind:"draft",picks,bans,phase,map,refs,empty};
+  return {kind:"draft",picks,bans,phase,map,refs,empty,conflicts};
  }
  return scan;
 }

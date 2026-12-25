@@ -32,3 +32,10 @@
 .readTable th{line-height:1.35}
 .analysisPanel .analysisHead{position:sticky;top:-20px;background:#15171e;z-index:4;padding-top:10px}
 #foot [data-act="analysis"]{white-space:nowrap}
+.priorControls{padding:9px 12px;border:1px solid #544837}
+.priorControls summary{font-weight:700;font-size:15px}
+.priorControls #priorTeam{width:auto;margin-bottom:6px}
+.priorFields{display:grid;grid-template-columns:auto repeat(5,minmax(0,1fr)) auto;align-items:center;gap:6px;margin:6px 0}
+.priorFields select:last-of-type{border-color:#59879d}
+.priorFields b{color:#e3c491}
+@media(max-width:680px){.priorFields{grid-template-columns:repeat(2,minmax(0,1fr))}.priorFields b{grid-column:1/-1}}

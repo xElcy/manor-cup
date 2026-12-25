@@ -155,11 +155,24 @@ html[data-cast=overlay],html[data-cast=overlay] body{background:transparent;colo
 .draftRail .cban:not(.taken):before{content:"";position:absolute;border:4px solid #aeafb2;border-radius:12px 12px 0 0;inset:27% 37% 52%}
 .onStrip .onMaps{color:#d9c7a7;font-size:16px;text-align:center;max-width:400px}
 .onStrip .onDesk:has(.onMaps){gap:5px}
-.onPrior{display:grid;gap:7px;font-size:18px;color:var(--tint)}
-.onPrior div{display:flex;align-items:center;justify-content:center;gap:4px}
-.onPrior span{width:33px;height:33px;border:1px solid #aaa;display:grid;place-items:center;overflow:hidden;background:#060912ab;font-size:11px}
-.onPrior.hunter span{width:44px;height:44px}
-.onPrior img{width:100%;filter:grayscale(.85)}
+.onPrior{display:grid;gap:7px;color:var(--tint);--card:40px}
+.onPrior strong{font-size:18px;letter-spacing:.025em;line-height:30px}
+.onPrior>div{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;border-top:1px solid #ffffff29;padding-top:3px;align-items:center}
+.onPrior small{grid-column:1/-1;font:900 16px/17px Arial;text-align:left;color:var(--tint)}
+.onPrior span{height:var(--card);border:1px solid #ffffff78;display:grid;place-items:center;overflow:hidden;background:#090b14;font-size:11px}
+.onPrior img{width:100%;height:100%;object-fit:contain;filter:grayscale(.72)}
+.onPrior svg{width:48%;height:auto;color:#969aa5}
+.onPrior.hunter>div{grid-template-columns:1fr 60px;height:65px}
+.onPrior.hunter small,.onPrior.hunter b{grid-column:1;text-align:right;padding-right:4px}
+.onPrior.hunter b{font-size:18px;line-height:1.18;color:white;overflow-wrap:anywhere}
+.onPrior.hunter b.small{font-size:14px}
+.onPrior.hunter span{grid-column:2;grid-row:1/3;height:60px}
+.onPrior.compact{--card:34px;gap:4px}
+.onPrior.compact>div{grid-template-columns:25px repeat(4,1fr);gap:2px}
+.onPrior.compact small{grid-column:1;font-size:15px}
+.onPrior.compact.hunter>div{grid-template-columns:25px 1fr 34px;height:38px}
+.onPrior.compact.hunter b{grid-column:2;line-height:1.05;font-size:14px}
+.onPrior.compact.hunter span{grid-column:3;grid-row:1;height:34px}
 .onFour{display:grid;grid-template-columns:repeat(4,1fr)}
 .onHunter,.onFour{min-height:0;position:relative;isolation:isolate;background:linear-gradient(125deg,var(--shadow),var(--accent) 140%);overflow:hidden}
 .onHunter:before,.onFour:before,.onResultTeam:before{content:"";position:absolute;inset:0;background:url("./art/7.jpg") center/cover;filter:grayscale(1);mix-blend-mode:overlay;opacity:.75;z-index:-1}

@@ -38,6 +38,32 @@ test("先攻と鯖先は独立し、後半の交代と次セットの先攻に�
   assert.equal(Draft.opening(m,2),1-team);
  }
 });
+test("マップと両陣営のBANだけを連続で空白にでき、後続の枠と取り消しを維持する",()=>{
+ const m=create(3),pass=Draft.blankBan;
+ m.rules=Draft.base();
+ m.rules.rounds[0].hunter=2;
+ const choose=value=>Draft.apply(m,0,value);
+ choose(pass);choose(pass);
+ assert.equal(Draft.read(m,0).next.action,"PICK");
+ assert.throws(()=>choose(pass));
+ choose("軍需工場");
+ assert.throws(()=>choose(pass));
+ choose(0);
+ choose(pass);choose("医師");choose(pass);choose(pass);
+ assert.equal(m.sets[0].details[0].banS,"空白、医師");
+ assert.equal(m.sets[0].details[0].banH,"空白、空白");
+ const a=Draft.read(m,0);
+ assert(a.blocked.has("医師"));
+ assert(!a.blocked.has(pass));
+ assert.throws(()=>choose(pass));
+ Draft.apply(m,0,null,true);
+ assert.equal(m.sets[0].details[0].banH,pass);
+ choose("写真家");
+ assert.equal(m.sets[0].details[0].banH,"空白、写真家");
+ play(m,0,0,2);
+ play(m,0,1,2);
+ assert.deepEqual(Score.result(m).total,[4,4]);
+});
 test("マップBANと陣営選択を一手ずつ取り消せる",()=>{
  const m=create(3);
  assert.equal(Draft.read(m,0).next.actor,1);

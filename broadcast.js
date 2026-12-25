@@ -56,6 +56,7 @@ const Broadcast=(()=>{
    <div class="cbanlist">${start?"<small>+"+start+"</small>":""}
    ${Array.from({length:Math.min(limit,total)},(_,j)=>{
     const name=names[j+start];
+    if(name===Draft.blankBan)return '<div class="cban passedBan" aria-label="空白">―</div>';
     return `<div class="cban ${name?"taken":focus&&j+start===names.length?"hot":""}">${name?picture(name)+`<span${rail&&total<=5&&Array.from(name).length>7?' class="longBan"':""}>${line(name,rail&&total<=5?10:6)}</span>`:""}</div>`;
    }).join("")||"―"}</div></div>`;
  }
@@ -83,7 +84,7 @@ const Broadcast=(()=>{
    ${role(sv==null?null:1-sv,"ハンター")}
    ${pick(players[4],4,focusing("hunter","PICK"))}
    <div class="cmapb ${maps.length>3?"many":""}"><h3>MAP BAN</h3>
-    ${maps.map(name=>`<div>${picture(name)}<span>${esc(name)}</span></div>`).join("")||"<small>―</small>"}
+    ${maps.map(name=>name===Draft.blankBan?'<div class="passedBan" aria-label="空白">―</div>':`<div>${picture(name)}<span>${esc(name)}</span></div>`).join("")||"<small>―</small>"}
    </div>
    <div class="cpoints"><h3>セット得点</h3>${lastRounds.map(({row,index})=>`<div class="${index===i?"current":""}"><small>${index===m.bo?"延長":"S"+(index+1)}</small><b class="t0">${row.pts[0]}</b>–<b class="t1">${row.pts[1]}</b></div>`).join("")||"―"}</div>
   </div>

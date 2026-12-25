@@ -92,6 +92,8 @@ html[data-cast=overlay],html[data-cast=overlay] body{background:transparent;colo
 .cbanlist{display:flex;align-items:center;gap:12px}
 .hunter .cbanlist{flex-direction:row-reverse}
 .cban{position:relative;width:70px;height:69px;background:#0c0e1690;border:1px solid #a38c6894;text-align:center}
+.cmapb .passedBan,.cban.passedBan{display:grid;place-items:center;color:#c9c7c1;font-size:24px}
+.cmapb .passedBan:before,.draftRail .cban.passedBan:before,.draftRail .cban.passedBan:after{display:none}
 .cban img{width:100%;height:100%;object-fit:contain}
 .cban span{position:absolute;inset:auto 0 0;z-index:2;font-size:13px;line-height:16px;color:#fff;background:#080910dc}
 .dense .cbanlist{gap:4px}.dense .cban{width:54px}.dense .cban span{font-size:11px}

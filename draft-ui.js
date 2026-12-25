@@ -89,7 +89,9 @@ function draftBoard(m,i){
  return `${heading("試合進行",admin&&step>0?button("undoBP","一手戻す","outline"):"")}
  <section class="panel draft">
  <div class="draftTop"><div class="en">${setName(m,i)} ・ ${sides[a.k]}</div>
- <h3>${turn} ${esc(title)} ${n?.count>1?n.num+" / "+n.count:""}</h3><span>${step} / ${num}</span></div>
+ <h3>${turn} ${esc(title)} ${n?.count>1?n.num+" / "+n.count:""}</h3>
+ ${admin&&n?.action==="BAN"?button("selectBP","空白で進む","outline",'data-value="'+Draft.blankBan+'" title="この枠だけBANなしで確定します"'):""}
+ <span>${step} / ${num}</span></div>
  <div class="progress"><i style="width:${step/num*100}%"></i></div>
  <div class="openingRow">
  <span>先攻　${tag(a.mapTeam,team(m,a.mapTeam))}　マップPICK</span>

@@ -1,6 +1,9 @@
 "use strict";
 // Each decision is one element in an ordered, undoable log.
 const Draft = (() => {
+  // A deliberate pass must survive the draft log and the delimited BAN lists.
+  // An empty string still means an unread or unfilled slot.
+  const blankBan="空白";
   // Lowercase means BAN, uppercase means PICK. Each character is one decision.
   const base=()=>({
     points:[0,1,2,3,5], mapBan:true, maps:"all", global:"standard",
@@ -130,7 +133,7 @@ const Draft = (() => {
         for(const p of old||[])if(p.char)blocked.set(p.char,"グローバルBAN");
       }
     }
-    for(const x of entries)if(x.k===next?.k && x.role===next?.role)blocked.set(x.value,x.action);
+    for(const x of entries)if(x.value!==blankBan&&x.k===next?.k&&x.role===next?.role)blocked.set(x.value,x.action);
     return {map,first,mapTeam,sidePlan:s.sidePlan,k,steps,next,entries,blocked,start,end,log};
   }
   function apply(m,i,value,undo=false){
@@ -143,7 +146,8 @@ const Draft = (() => {
       log.pop();
     }else{
       const n=b.next;
-      if(!n||b.blocked.has(value)||(n.role==="side"?![0,1].includes(value):!Catalog[n.role].some(x=>x.name===value)))
+      const pass=n?.action==="BAN"&&value===blankBan;
+      if(!n||b.blocked.has(value)||(!pass&&(n.role==="side"?![0,1].includes(value):!Catalog[n.role].some(x=>x.name===value))))
         throw Error("この選択はできません。");
       log.push(value);
       // Record the preselected side as a normal step so it can be undone independently.
@@ -164,6 +168,6 @@ const Draft = (() => {
       players:Array.from({length:5},(_,j)=>({name:prev?.players[j]?.name||"",char:pick[j]||"",out:""}))
     }:null;
   }
-  return {read,apply,opening,configure,base,round,sources,customize,mapBans,order,validOrder,groups,validate};
+  return {blankBan,read,apply,opening,configure,base,round,sources,customize,mapBans,order,validOrder,groups,validate};
 })();
 if(typeof module!=="undefined")module.exports=Draft;

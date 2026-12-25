@@ -123,7 +123,7 @@ const Analysis=(()=>{
   const bans=f.bans.map((a,j)=>{
    const found=draft?.bans[j]||[];
    const size=Math.max(a.length,found.length,f.round[j?"hunter":"survivor"]||0,overrides["size"+j]||0);
-   return Array.from({length:size},(_,k)=>overrides["b"+j+"-"+k]??(a[k]||found[k]||""));
+   return Array.from({length:size},(_,k)=>a[k]===Draft.blankBan?Draft.blankBan:overrides["b"+j+"-"+k]??(a[k]||found[k]||""));
   });
   return {...f,map,players,bans,localPrior,phase:phase||f.phase,last:phase?"":f.last,n:phase?null:f.n,scene};
  }
@@ -191,7 +191,7 @@ const Analysis=(()=>{
   const key=JSON.stringify([res.kind,res.ready,res.hunter,res.locks,res.picks,res.bans,res.map,res.phase,res.conflicts,res.icons?.map(o=>o.name)]);
   const waiting=res.kind==="draft"?res.picks.flatMap((name,j)=>!name&&!res.empty[j]?[j===4?"H":"S"+(j+1)]:[]):[];
   for(const key of Object.keys(res.conflicts||{})){
-   if(key.startsWith("b")&&!overrides[key])waiting.push((key[1]==="0"?"サバイバー":"ハンター")+"BAN "+(+key.slice(3)+1));
+   if(key.startsWith("b")&&!overrides[key]&&frame.bans[key[1]]?.[key.slice(3)]!==Draft.blankBan)waiting.push((key[1]==="0"?"サバイバー":"ハンター")+"BAN "+(+key.slice(3)+1));
   }
   const status=waiting.length?"　要確認　"+waiting.join("・"):"　解析中";
   if(live&&previous===key){if(scene===3)introAt=Date.now();message=phase+status;publish();return true;}
@@ -296,6 +296,7 @@ const Analysis=(()=>{
   const f={...view,players:labels.map((_,i)=>view.players[i]||{})};
   const open=panel.querySelector("details")?.open;
   function choice(id,items,detected,saved){
+   if(id.startsWith("b")&&saved===Draft.blankBan)return '<span>空白（管理画面で確定）</span>';
    const clash=draft?.conflicts?.[id];
 
    return '<select aria-label="'+esc(id==='map'?'マップ':id.startsWith("b")?'BAN':'PICK')+'" data-field="'+id+'"><option value="">'+esc(saved?'管理入力　'+saved:detected?'自動　'+detected:'未検出')+'</option>'+

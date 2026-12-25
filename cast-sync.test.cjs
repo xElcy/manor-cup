@@ -44,6 +44,15 @@ test("未入力のマップBANと陣営は自動で飛ばさない。読めな�
  assert(plan(m,0,0,input,2).scored);
  assert.equal(m.sets[0].readScore,undefined);
 });
+test("未検出は保留し、管理者が空白を確定した後はその次のBANから再開する",()=>{
+ const m=match();
+ const gap={...input,bans:[["野人","","弓使い","航空エンジニア"],[]]};
+ plan(m,0,0,gap);
+ assert.equal(Draft.read(m,0).next.action,"BAN");
+ Draft.apply(m,0,Draft.blankBan);
+ assert(plan(m,0,0,input,2).scored);
+ assert.equal(m.sets[0].details[0].banS,"野人、空白、弓使い、航空エンジニア");
+});
 test("手入力や禁止キャラを優先し、重複を作らない",()=>{
  const m=match();
  m.rules.blocked.survivor.push("幸運児");

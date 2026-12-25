@@ -81,6 +81,15 @@ const root=path.resolve(__dirname,"..");
   assert.deepEqual(players().slice(2,4).map(p=>p.name),["星","海"]);
   console.log("live suggestions and pending form ok");
   await create("1");
+  const blank='[data-act=selectBP][data-value="空白"]';
+  assert.equal(await v.locator(blank).count(),0);
+  await a.click(blank);await settled(a);await sync();
+  assert.match(await v.innerText(".mapRow"),/マップ BAN\s+空白/);
+  await b.click(blank);await settled(b);await sync();
+  assert.equal(await a.locator(blank).count(),0);
+  assert.deepEqual(record.matches[1].sets[0].draft,["空白","空白"]);
+  for(let j=0;j<2;j++){await click(a,"undoBP");await settled(a);await sync();}
+  console.log("blank bans, viewer and undo ok");
   await together(p=>p.locator('[data-act=selectBP]:enabled').nth(p===a?0:1).click());
   await sync();assert.equal(record.matches[1].sets[0].draft.length,1);
   assert.equal(await v.locator("[data-act=selectBP]").count(),0);

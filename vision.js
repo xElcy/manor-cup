@@ -1,0 +1,295 @@
+"use strict";
+// All coordinates come from pixels in the selected window or local image.
+const Vision=(()=>{
+function gray(im,x,y) {
+ const p=(Math.round(y)*im.width+Math.round(x))*4,d=im.data;
+ return (d[p]+2*d[p+1]+d[p+2])/4;
+}
+function patch(im,x,y,w,h=w,n=14){
+ const a=[];
+ for(let j=1;j<n-1;j++)for(let i=1;i<n-1;i++){
+  if(i>=n-4&&j>=n-4)continue;
+  let v=0;
+  for(const dy of [.23,.77])for(const dx of [.23,.77])v+=gray(im,x+(i+dx)*w/n,y+(j+dy)*h/n);
+  a.push(Math.round(v/4)||0);
+ }
+ return a;
+}
+function norm(a){
+ const m=a.reduce((s,v)=>s+v,0)/a.length,b=a.map(x=>x-m),l=Math.sqrt(b.reduce((s,v)=>s+v*v,0))||1;
+ return b.map(x=>x/l);
+}
+function dot(a,b){
+ let s=0;
+ for(let i=0;i<a.length;i++)s+=a[i]*b[i];
+ return s;
+}
+function active(im){
+ const {width:w,height:h}=im;
+ function lit(y){let n=0;for(let j=0;j<40;j++)if(gray(im,w*(.15+.017*j),y)>10)n++;return n>=29;}
+ let t=0,b=h-1;
+ while(t<h*.19&&!lit(t))t++;
+ while(b>h*.81&&!lit(b))b--;
+ if(t>=h*.19)t=0;
+ if(b<=h*.81)b=h-1;
+ return {w,t,h:b+1-t,r:(b+1-t)/935};
+}
+function peaks(a,b,sep,fn){
+ const p=[];
+ for(let i=Math.round(a);i<=b;i++){const v=fn(i);if(v>0)p.push({i,v});}
+ const found=[];
+ for(const x of p.sort((x,y)=>y.v-x.v)){
+  if(!found.some(y=>Math.abs(x.i-y.i)<sep))found.push(x);
+  if(found.length>=20)break;
+ }
+ return found;
+}
+function edges(im,x1,x2,y1,y2,vert,r){
+ const d=Math.max(2,Math.round(3*r));
+ return peaks(vert?x1:y1,vert?x2:y2,7*r,i=>{
+  let v=0,n=0;
+  for(let j=vert?y1:x1;j<(vert?y2:x2);j+=2){
+   const c=vert?gray(im,i,j):gray(im,j,i);
+   const dif=c-(vert?gray(im,i-d,j)+gray(im,i+d,j):gray(im,j,i-d)+gray(im,j,i+d))*.5;
+   v+=Math.min(1,Math.max(0,(dif-6)/18));n++;
+  }
+  return v/n;
+ });
+}
+function row(im,x1,x2,y1,y2,min,max,r,count=0){
+ const ys=edges(im,x1,x2,y1,y2,false,r).filter(x=>x.v>(count ? .38 : .06));
+ for(const a of ys)for(const b of ys){
+  const s=b.i-a.i;
+  if(s<min*r||s>max*r)continue;
+  const xs=edges(im,x1,x2,a.i+s*.07,b.i-s*.07,true,r);
+  const out=[];
+  for(const l of xs.sort((a,b)=>a.i-b.i)){
+   if(l.v<.21||out.some(o=>Math.abs(o.x-l.i)<s*1.06))continue;
+   if(xs.some(u=>u.v>.28&&l.v+u.v>.72&&Math.abs(u.i-l.i-s)<s*.055)){
+    out.push({x:l.i,y:a.i,s});
+   }
+  }
+  if(out.length&&(!count||out.length===count))return out.sort((a,b)=>a.x-b.x);
+ }
+ return [];
+}
+function boxes(im,frame){
+ const {w,t,r}=frame;
+ const sv=row(im,.03*w,.505*w,t+520*r,t+850*r,114,190,r,4);
+ if(!sv.length)return;
+ const {y,s}=sv[0];
+ const hu=row(im,.55*w,.93*w,y-6*r,y+s+6*r,s/r-5,s/r+5,r,0);
+ if(hu.length!==1)return;
+ const bans=[.5,.015].map(l=>row(im,l*w,(l+.485)*w,t+295*r,t+500*r,70,116,r));
+ return {picks:[...sv,...hu],bans};
+}
+// Trim a patch of bright text and resample glyphs independently of source resolution.
+function ink(im,cx,cy,w,h,threshold){
+ const x0=Math.max(0,Math.round(cx-w/2)),y0=Math.max(0,Math.round(cy-h/2));
+ const endX=Math.min(im.width,Math.round(cx+w/2)),endY=Math.min(im.height,Math.round(cy+h/2));
+ if(!threshold){
+  let lo=255,hi=0;
+  for(let y=y0;y<endY;y++)for(let x=x0;x<endX;x++){
+   const v=gray(im,x,y);lo=Math.min(lo,v);hi=Math.max(hi,v);
+  }
+  if(hi-lo<28)return [];
+  threshold=lo+(hi-lo)*.5;
+ }
+ const spans=[];
+ let current;
+ for(let x=x0;x<endX;x++){
+  let a=endY,b=0;
+  for(let y=y0;y<endY;y++)if(gray(im,x,y)>=threshold){a=Math.min(a,y);b=y+1;}
+  if(b>a){
+   if(!current){current={x,y:a,r:x,b,threshold};spans.push(current);}
+   current.r=x+1;current.y=Math.min(a,current.y);current.b=Math.max(b,current.b);
+  }else current=null;
+ }
+ return spans;
+}
+function mask(im,{x,y,r,b,threshold},w,h){
+ const a=Array(w*h).fill(0);
+ for(let j=y;j<b;j++)for(let i=x;i<r;i++){
+  if(gray(im,i,j)<threshold)continue;
+  const u=((i-x+.5)/(r-x))*w-.5,v=((j-y+.5)/(b-y))*h-.5;
+  for(let k=Math.floor(v);k<=Math.ceil(v);k++)for(let l=Math.floor(u);l<=Math.ceil(u);l++){
+   if(k>=0&&l>=0&&k<h&&l<w)a[k*w+l]+=(1-Math.abs(l-u))*(1-Math.abs(k-v));
+  }
+ }
+ return norm(a);
+}
+function word(im,...args){
+ const spans=ink(im,...args).filter(o=>o.b-o.y>1);
+ if(!spans.length)return null;
+ const box={...spans[0],r:spans.at(-1).r,y:Math.min(...spans.map(o=>o.y)),b:Math.max(...spans.map(o=>o.b))};
+ const ratio=(box.r-box.x)/(box.b-box.y);
+ if(ratio<.5||ratio>14)return null;
+ return {ratio,v:mask(im,box,48,9)};
+}
+function fonts(catalog){
+ // Read the rasterized dictionary in one batch to avoid hundreds of GPU readbacks.
+ const c=document.createElement("canvas");c.width=1200;c.height=128*(Math.max(catalog.survivor.length,catalog.hunter.length,catalog.map.length)+1);
+ const ctx=c.getContext("2d",{willReadFrequently:true});
+ function build(list,map=false){
+  const names=list.map(x=>x.name).concat("未選択");
+  ctx.fillStyle="black";ctx.fillRect(0,0,c.width,c.height);
+  ctx.fillStyle="white";
+  const cells=[];
+  for(const name of names){
+   for(const label of (map?["【"+name+"】 へ向かう","【"+name+"】へ向かう"]:[name,"「"+name+"」"])){
+    for(const font of ['500 38px "Yu Gothic UI", sans-serif','bold 32px Meiryo, sans-serif']){
+     const x=(cells.length%2)*600,y=Math.floor(cells.length/2)*64;
+     ctx.font=font;ctx.fillText(label,x+12,y+47);cells.push({x,y,name});
+    }
+   }
+  }
+  const im=ctx.getImageData(0,0,c.width,cells.length*32);
+  return cells.map(({x,y,name})=>({name,...word(im,x+300,y+32,600,64)}));
+ }
+ return [build(catalog.survivor),build(catalog.hunter),build(catalog.map,true)];
+}
+function readName(sig,dict){
+ if(!sig||!dict)return "";
+ let best=.42,name="";
+ for(const t of dict){
+  const d=Math.abs(Math.log(sig.ratio/t.ratio));
+  if(d>.29)continue;
+  const value=dot(sig.v,t.v)-.45*d;
+  if(value>best){name=t.name;best=value;}
+ }
+ return name==="未選択"?"":name;
+}
+function area(im,{w,t,r}){
+ const grid=edges(im,w*.19,w*.81,t+90*r,t+780*r,true,r).filter(o=>o.v>.65).sort((a,b)=>a.i-b.i);
+ if(grid.length!==4||grid.slice(1).some((o,i)=>Math.abs(o.i-grid[i].i-248*r)>30*r))return;
+ const lines=edges(im,.7*w,.97*w,t+145*r,t+700*r,true,r).filter(o=>o.v>.46).sort((a,b)=>a.i-b.i);
+ const left=lines.find(l=>lines.some(u=>Math.abs(u.i-l.i-94*r)<8*r));
+ if(!left)return;
+ const x=left.i;
+ const tops=edges(im,x+8*r,x+83*r,t+100*r,t+730*r,false,r).filter(o=>o.v>.72);
+ const top=tops.find(a=>[1,2,3].every(j=>tops.some(b=>Math.abs(b.i-a.i-145*j*r)<5*r)));
+ if(!top)return;
+ return Array.from({length:4},(_,i)=>({x:x+4*r,y:top.i+(5+145*i)*r,s:86*r}));
+}
+const cols=[687,917,1104,1334,1553];
+const scoreCells=[[1301,100],[475,659],[795,659],[1120,659],[1450,659]];
+const unpack=s=>norm(Array.from(atob(s),v=>v.charCodeAt(0)));
+const refs=o=>Object.entries(o).flatMap(([name,arr])=>arr.map(s=>({name,v:unpack(s)})));
+const samples=refs(VisionData.faces),digits=refs(VisionData.digits),states=VisionData.status.map(unpack);
+function nearest(v,lib,min){
+ let best=min,name="";
+ for(const t of lib){
+  const value=dot(v,t.v);
+  if(value>best){best=value;name=t.name;}
+ }
+ return name;
+}
+function reader(catalog){
+ let dict;
+ function scan(im,previous=[]){
+  const fr=active(im),{w,t,r}=fr,b=boxes(im,fr);
+  if(!b){
+   const cards=area(im,fr);
+   if(!cards)return;
+   if(!dict&&catalog)dict=fonts(catalog);
+   const lib=[...previous,...samples];
+   const icons=cards.map(({x,y,s})=>{
+    const v=norm(patch(im,x,y,s));
+    const text=word(im,x+194*r,y+45*r,196*r,32*r);
+    const name=nearest(v,lib,.68)||readName(text,dict?.[0]);
+    return {name,x:x-62*r,y:y-3*r,w:54*r,h:108*r};
+   });
+   return {kind:"area",icons};
+  }
+  if(!dict&&catalog)dict=fonts(catalog);
+  const refs=[];
+  function read({x,y,s},role,ban){
+   const v=norm(patch(im,x,y,s));
+   const match=nearest(v,samples,.72);
+   const known=!catalog||catalog[role?'hunter':'survivor'].some(c=>c.name===match)?match:'';
+   const label=word(im,x+s*.5,y+s*1.13,s*(ban?1.35:1.12),s*.194);
+   const name=known||readName(label,dict?.[role]);
+   if(!ban&&name&&role===0)refs.push({v,name});
+   return name;
+  }
+  const picks=b.picks.map((box,j)=>read(box,Number(j===4),false));
+  const bans=b.bans.map((xs,j)=>xs.map(box=>read(box,j,true)));
+  const map=readName(word(im,w*.5,t+122*r,w*.42,36*r),dict?.[2]);
+  const phase=stageName(im,b,picks,bans);
+  return {kind:"draft",picks,bans,phase,map,refs};
+ }
+ return scan;
+}
+function stageName(im,b,picks,bans){
+ const checks=b.picks.map(({x,y,s})=>{
+  let yellow=0,cyan=0;
+  for(let j=.77;j<.97;j+=.012)for(let i=.75;i<.98;i+=.012){
+   const p=(Math.round(y+j*s)*im.width+Math.round(x+i*s))*4;
+   const [a,g,c]=[im.data[p],im.data[p+1],im.data[p+2]];
+   if(g>100&&a>c*1.32&&g>c*1.25)yellow++;
+   if(g>160&&a<g*.77&&c>150)cyan++;
+  }
+  return yellow>18?"lock":cyan>6?"talent":"";
+ });
+ if(checks.every(x=>x==="lock"))return "天賦確定";
+ if(checks[4]==="talent")return "ハンター天賦";
+ if(checks.slice(0,4).filter(x=>x==="talent").length>=2)return "サバイバー天賦";
+ if(picks[4])return "ハンター PICK";
+ const n=picks.slice(0,4).filter(Boolean).length;
+ if(n===4)return checks[0]?"サバイバー確定":"サバイバー PICK";
+ // Identify the highlighted side. Counts alone cannot distinguish a completed move from the next turn.
+ const {w,t,r}=active(im);
+ const brightness=f=>{
+  let v=0;
+  for(let j=184;j<260;j+=4)for(let i=-180;i<180;i+=5)v+=gray(im,w*f+i*r,t+j*r);
+  return v;
+ };
+ const right=brightness(.72)>brightness(.28);
+ if(right&&bans[0].length)return "サバイバー BAN";
+ if(!right&&bans[1].length&&!n&&bans[1].some(Boolean))return "ハンター BAN";
+ return "サバイバー PICK";
+}
+function numberAt(im,x,y,w,h,percent=false){
+ const spans=ink(im,x,y,w,h,135).filter(o=>o.r-o.x>=w*.021);
+ if(spans.length===1&&spans[0].b-spans[0].y<h*.2&&spans[0].r-spans[0].x>h*.16)return "-";
+ if(!spans.length)return "";
+ if(percent&&spans.length>1&&spans.at(-1).r-spans.at(-1).x>h*.62)spans.pop();
+ let value="";
+ for(const o of spans){
+  if(o.b-o.y<h*.42||o.r-o.x>h*.63)return "";
+  const n=nearest(mask(im,o,10,14),digits,.67);
+  if(!n)return "";
+  value+=n;
+ }
+ return value;
+}
+function detailGrid(im){
+ const w=im.width,h=im.height;
+ const lines=edges(im,w*.08,w*.92,h*.11,h*.94,false,h/1016).filter(o=>o.v>.64).map(o=>o.i).sort((a,b)=>a-b);
+ for(let i=0;i<=lines.length-5;i++){
+  const ys=lines.slice(i,i+5),r=(ys[4]-ys[1])/380;
+  if(r<h/1500||r>h/750||Math.abs(ys[1]-ys[0]-179*r)>10*r||[2,3].some(j=>Math.abs(ys[j]-ys[j-1]-127*r)>8*r))continue;
+  const rows=ys.map((y,j)=>cols.map((x,k)=>numberAt(im,x*w/1912,y-23*r,145*r,46*r,j>0&&k===0)));
+  return {kind:"details",rows};
+ }
+}
+function summary(im){
+ const {w,t,h}=active(im);
+ // The status and point labels are anchored around the game centre.
+ const scales=[w/1918,h/935,h/962];
+ for(const r of scales){
+  const cx=w*.5;
+  const outcome=[526,841,1114,1415].map(x=>{
+   const a=word(im,cx+(x-959)*r,t+308*r,150*r,42*r,155);
+   if(!a)return "";
+   const j=states.findIndex(v=>dot(a.v,v)>.61);
+   return ["脱出","行方不明"][j]||"";
+  });
+  if(outcome.filter(Boolean).length<2)continue;
+  const rows=scoreCells.map(([x,y],j)=>[j?outcome[j-1]:"",numberAt(im,cx+(x-959)*r,t+(y-22)*r,150*r,42*r)]);
+  return {kind:"summary",rows};
+ }
+}
+function result(im){return detailGrid(im)||summary(im);}
+return {reader,result};
+})();

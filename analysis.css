@@ -1,0 +1,34 @@
+.analysisPanel{width:min(860px,96vw);padding:20px 24px 24px;background:#15171e;color:#f1ede9;line-height:1.65}
+.analysisPanel h2{font-size:22px;margin:0;font-family:var(--serif)}
+.analysisPanel p,.analysisPanel details{font-size:13px;color:#c4c4cc;margin:12px 0}
+.analysisHead,.analysisTools,.readBans,.iconField{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.analysisHead{justify-content:space-between;padding-bottom:12px;border-bottom:1px solid #504433}
+.analysisPanel .scanToggle{display:flex;align-items:center;gap:10px;font-size:16px;color:#ffdd9d;margin-top:16px}
+.scanToggle input{width:19px;height:19px;accent-color:#e7bd80}
+#scanOpen.reading{background:#174d44;border-color:#85c7b8;color:#d9fff5}
+.analysisPanel .readSummary,.analysisPanel .readMessage{color:#e6c796}
+.analysisPanel .readSummary{background:#25242a;padding:10px 14px;border-left:3px solid #d5ad76;font-size:14px;margin:12px 0}
+.analysisPanel select,.analysisPanel input:not([type=checkbox]){width:100%;min-width:0;padding:7px 9px;background:#101117;border:1px solid #484751;border-radius:3px}
+.analysisPanel #pickReport{width:auto}
+.analysisPanel small{display:block;color:#fdc384}
+.readLine,.readBans{border-bottom:1px solid #ffffff17;font-size:13px;padding:6px 0}
+.readLine{display:grid;align-items:center;grid-template-columns:110px 1fr 1fr;gap:10px}
+.readBans>div{flex:1 0 128px}
+.iconField{flex-wrap:nowrap}
+.talentIcon,.talentText{position:absolute;z-index:2;top:9px;right:8px;background:#080e1aea center/contain no-repeat;border:1px solid #ffffff54;border-radius:4px;overflow:hidden}
+.talentIcon{width:37px;height:74px}
+.talentText{max-width:94%;padding:4px 9px;font-size:18px;color:white;overflow-wrap:anywhere}
+.onLineup .talentIcon{width:58px;height:116px;top:24px;right:20px}
+.onLineup .talentText{font-size:26px}
+.iconField .talentIcon{position:static;flex:none;width:25px;height:50px}
+.analysisPanel summary{cursor:pointer;color:#ebc993}
+.analysisPanel canvas{display:block;width:100%;margin-top:10px}
+.readTable{overflow-x:auto}
+.readTable table{table-layout:fixed;min-width:620px;width:100%;border-spacing:6px;font-size:13px}
+.readTable th{text-align:left;color:#d2c8ba}
+.readTable input{text-align:center}
+@media(max-width:600px){.analysisPanel{padding:14px}.readLine{grid-template-columns:1fr 1fr}.readLine b{grid-column:1/-1}.analysisPanel h2{font-size:17px}}
+.analysisPanel th,.analysisPanel td{padding:6px;white-space:normal}
+.readTable th{line-height:1.35}
+.analysisPanel .analysisHead{position:sticky;top:-20px;background:#15171e;z-index:4;padding-top:10px}
+#foot [data-act="analysis"]{white-space:nowrap}

@@ -42,7 +42,7 @@ const Broadcast=(()=>{
  function pick(p,idx,focus){
   const name=p?.char||"";
   return `<div class="cpick ${focus?"hot":""}">
-   <div class="cface">${art(name)}<em>${idx===4?"H":pad(idx+1)}</em></div>
+   <div class="cface">${art(name)}<em>${idx===4?"H":pad(idx+1)}</em>${Analysis.badge(p)}</div>
    <b class="${smaller(name,6)}">${line(name||"―",9)}</b>
    ${p?.name?`<small>${line(p.name,8)}</small>`:""}
   </div>`;
@@ -59,8 +59,8 @@ const Broadcast=(()=>{
     return `<div class="cban ${name?"taken":focus&&j+start===names.length?"hot":""}">${name?picture(name)+`<span>${line(name,6)}</span>`:""}</div>`;
    }).join("")||"―"}</div></div>`;
  }
- function graphics(data){
-  const {m,wins,total,sv,i,k,map,maps,players,bans,n,round,rows,phase,last}=frameData(data);
+ function graphics(data,f){
+  const {m,wins,total,sv,i,k,map,maps,players,bans,n,round,rows,phase,last}=f;
   const teamName=t=>m?.teams[t]||"―";
   const tagName=t=>`<div class="cteam t${t}"><strong class="${smaller(teamName(t),10)}">${line(teamName(t),17)}</strong>
     <span>${total[t]} <small>PT</small></span><b>${wins[t]}</b></div>`;
@@ -120,7 +120,7 @@ const Broadcast=(()=>{
     (j===4?n.role==="hunter":n.role==="survivor"&&players.slice(0,4).filter(x=>x.char).length===j);
    return `<div class="onPlayer ${focus?"hot":""}">${art(name)}
     <em>${j===4?"HUNTER":"SURVIVOR "+pad(j+1)}</em>
-    <div class="onLabel">${p?.name?`<small>${line(p.name,11)}</small>`:""}${line(name||"選択待ち",12)}</div>
+    ${Analysis.badge(p)}<div class="onLabel">${p?.name?`<small>${line(p.name,11)}</small>`:""}${line(name||"選択待ち",12)}</div>
    </div>`;
   }
   const group=`<div class="onFour club${side}">${[0,1,2,3].map(j=>portrait(players[j],j)).join("")}</div>`;
@@ -169,14 +169,15 @@ const Broadcast=(()=>{
    </div>${team(1)}</div>`;
  }
  function draw(){
-  const f=frameData(latest);
-  const choice=overlay?5:scene||(!f.m?1:f.done||f.judge?4:f.n?2:1);
+  const base=frameData(latest);
+  const f=overlay?base:Analysis.decorate(base,[latest.matches.length,base.i,base.k,base.m?.date].join("/"));
+  const choice=overlay?5:scene||(f.done||f.judge?4:f.scene||(f.n?2:1));
   const changed=stage.dataset.scene!==String(choice);
   if(changed){
    board.getAnimations().forEach(a=>a.cancel());
    stage.dataset.scene=choice;
   }
-  const html=choice===5?graphics(latest):choice===4?results(latest,f):
+  const html=choice===5?graphics(latest,f):choice===4?results(latest,f):
     choice===1?live(latest,f):draftScene(latest,f,choice===3);
   if(html!==board.last){board.innerHTML=html;board.last=html;}
   if(changed&&choice===2&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
@@ -240,6 +241,8 @@ const Broadcast=(()=>{
   host.innerHTML=`${overlay?"":`<div class="castTools">
    <b>配信画面</b><select id="castScene" aria-label="配信レイアウト" title="全画面でも数字キー 1〜6 で切り替え">${layouts.map((name,j)=>`<option value="${j}">${j+1}　${name}</option>`).join("")}</select><button id="castStart" class="gold">画面を選ぶ</button><button id="castStop" class="outline" disabled>映像を停止</button>
    <button id="castAudio" class="outline" disabled>音声なし</button>
+   <button id="scanOpen" class="outline">映像解析</button>
+   <button id="statsOpen" class="outline">試合後分析</button>
    <button id="castFull" class="outline">全画面</button><span id="castInfo" role="status">第五人格の観戦ウィンドウを選択 → 全画面 → Discordでこのウィンドウを共有</span>
    <button id="castOBS" class="text">OBS用URLをコピー</button></div>`}
    <div id="castHost"><div id="castStage">
@@ -254,11 +257,12 @@ const Broadcast=(()=>{
   if(overlay)return;
   $("#castScene").onchange=e=>{scene=Number(e.target.value);draw();e.target.blur();};
   document.addEventListener("keydown",e=>{
-   if(e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target.tagName==="SELECT"||!stage.isConnected)return;
+   if(document.querySelector("dialog[open]")||e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target.tagName==="SELECT"||!stage.isConnected)return;
    if(/^[1-6]$/.test(e.key)){scene=Number(e.key)-1;draw();}
    if(e.key.toLowerCase()==="f")full();
   });
   video=$("#castScreen video");
+  Analysis.mount(video,draw);
   $("#castStart").onclick=$("#castCenter").onclick=select;
   $("#castFull").onclick=full;
   video.ondblclick=full;

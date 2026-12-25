@@ -80,7 +80,7 @@ function render(){
  if(cloud&&admin&&!state.rev&&page==="home"&&localRecord()){
   $("#content").insertAdjacentHTML("afterbegin",`<div class="past">この端末に以前の記録があります。${button("importLocal","共有先にコピー","outline")}</div>`);
  }
- $("#foot").innerHTML = `<span>第五人格 非公式　<a href="https://wiki.biligame.com/dwrg/首页" rel="noreferrer" target="_blank">画像出典　BWIKI 夜莺小姐档案馆 ↗</a></span><span>${cloud ? (Room.online?(admin?"共同管理・自動更新":"観戦専用・自動更新"):"再接続中・保存不可"):"端末内のみ・未共有"}${state.updated?"　最終更新 "+new Date(state.updated).toLocaleTimeString("ja-JP"):""}</span>`;
+ $("#foot").innerHTML = `<button class="text" data-act="analysis">試合後分析</button><span>第五人格 非公式　<a href="https://wiki.biligame.com/dwrg/首页" rel="noreferrer" target="_blank">画像出典　BWIKI 夜莺小姐档案馆 ↗</a></span><span>${cloud ? (Room.online?(admin?"共同管理・自動更新":"観戦専用・自動更新"):"再接続中・保存不可"):"端末内のみ・未共有"}${state.updated?"　最終更新 "+new Date(state.updated).toLocaleTimeString("ja-JP"):""}</span>`;
 }
 const newButton = () => button("new",icon("plus")+"対戦を作成","gold");
 function board(m) {
@@ -384,6 +384,7 @@ document.addEventListener("click",async e=>{
  if(!b||busy)return;
  if(e.detail>1&&["selectBP","undoBP"].includes(b.dataset.act))return;
  const act=b.dataset.act, i=Number(b.dataset.i), idx=selected??state.matches.length-1;
+ if(act==="analysis")return Analysis.analysis();
  if(act==="close")return modal.close();
  if(act==="share"&&admin)return share();
  if(act==="copy"&&admin){

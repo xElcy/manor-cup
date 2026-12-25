@@ -48,6 +48,45 @@ const origin="https://cup.test/";
   const wait=async()=>p.waitForFunction(rev=>state.rev===rev,record.rev);
   await wait();assert.match(await p.innerText(".onRound"),/対戦開始待ち/);
   assert.equal(await p.evaluate(()=>admin),false);
+  // Synthetic frames only. No game screenshots, player names, or credentials are needed.
+  const parsed=await p.evaluate(()=>{
+   const c=document.createElement("canvas");c.width=1918;c.height=935;
+   const ctx=c.getContext("2d",{willReadFrequently:true});
+   const clear=()=>{ctx.fillStyle="#192d41";ctx.fillRect(0,0,c.width,c.height);};
+   const pixels=()=>ctx.getImageData(0,0,c.width,c.height);
+   const scan=Vision.reader(Catalog);
+   clear();
+   const empty=!scan(pixels())&&!Vision.result(pixels());
+   ctx.lineWidth=2;ctx.strokeStyle="#ccdeff";ctx.fillStyle="white";ctx.textAlign="center";
+   [215,398,577,760,1322].forEach((x,j)=>{
+    ctx.strokeRect(x,603,157,157);
+    ctx.font='bold 23px Meiryo';
+    ctx.fillText(["医師","空軍","傭兵","祭司","写真家"][j],x+78,789);
+   });
+   const picks=scan(pixels())?.picks;
+   c.width=1912;c.height=1016;clear();
+   ctx.fillStyle="white";
+   for(const y of [281,460,587,713,840]){
+    ctx.fillRect(98,y,1720,2);
+    for(const x of [687,917,1104,1334,1553])ctx.fillRect(x-6,y-23,12,4);
+   }
+   return {empty,picks,stats:Vision.result(pixels())};
+  });
+  assert(parsed.empty);
+  assert.deepEqual(parsed.picks,["医師","空軍","傭兵","祭司","写真家"]);
+  assert.equal(parsed.stats.kind,"details");
+  assert.deepEqual(parsed.stats.rows,Array.from({length:5},()=>Array(5).fill("-")));
+  await p.click("#scanOpen");
+  await p.selectOption('[data-field="p0"]',"医師");
+  await p.fill('[data-field="a0"]',"36");
+  await p.click("#analysisClose");await p.keyboard.press("3");
+  assert.match(await p.innerText(".onStrip"),/医師/);
+  assert.equal(await p.innerText(".talentText"),"36");
+  await p.click("#scanOpen");await p.click("#clearScan");await p.click("#analysisClose");
+  assert.equal(await p.locator(".talentText").count(),0);
+  await p.click("#statsOpen");await p.click("#analysisClose");await p.keyboard.press("1");
+  assert.deepEqual(await p.evaluate(()=>state.matches),[]);
+  console.log("Local analysis, corrections and reset OK");
   await p.evaluate(()=>{
    const canvas=document.createElement("canvas");canvas.width=1280;canvas.height=720;
    const ctx=canvas.getContext("2d");

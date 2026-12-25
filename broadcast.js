@@ -47,7 +47,7 @@ const Broadcast=(()=>{
    ${p?.name?`<small>${line(p.name,8)}</small>`:""}
   </div>`;
  }
- function banRow(names,role,num,focus){
+ function banRow(names,role,num,focus,rail=false){
   const total=Math.max(names.length,num||0);
   const limit=total>7?9:7;
   const start=Math.max(0,names.length-limit);
@@ -56,7 +56,7 @@ const Broadcast=(()=>{
    <div class="cbanlist">${start?"<small>+"+start+"</small>":""}
    ${Array.from({length:Math.min(limit,total)},(_,j)=>{
     const name=names[j+start];
-    return `<div class="cban ${name?"taken":focus&&j+start===names.length?"hot":""}">${name?picture(name)+`<span>${line(name,6)}</span>`:""}</div>`;
+    return `<div class="cban ${name?"taken":focus&&j+start===names.length?"hot":""}">${name?picture(name)+`<span${rail&&total<=5&&Array.from(name).length>7?' class="longBan"':""}>${line(name,rail&&total<=5?10:6)}</span>`:""}</div>`;
    }).join("")||"―"}</div></div>`;
  }
  function graphics(data,f){
@@ -140,11 +140,11 @@ const Broadcast=(()=>{
   }
   return `<div class="draftRail railLeft club${side}">
    ${prior("survivor",side)}
-   ${banRow(bans[1],"hunter",round.hunter,n?.role==="hunter"&&n.action==="BAN")}
+   ${banRow(bans[1],"hunter",round.hunter,n?.role==="hunter"&&n.action==="BAN",true)}
   </div>
   <div class="draftRail railRight club${hu}">
    ${prior("hunter",hu)}
-   ${banRow(bans[0],"survivor",round.survivor,n?.role==="survivor"&&n.action==="BAN")}
+   ${banRow(bans[0],"survivor",round.survivor,n?.role==="survivor"&&n.action==="BAN",true)}
   </div>
   <div class="onStrip">
    ${group}

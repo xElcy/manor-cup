@@ -72,6 +72,18 @@ const origin="https://cup.test/";
    }
    return {empty,picks,stats:Vision.result(pixels())};
   });
+  const tracked=await p.evaluate(()=>{
+   const accept=Vision.tracker();
+   const next=(a,b,empty=false)=>accept({kind:"draft",picks:[a,b],empty:[empty,false],bans:[[],[]]});
+   next("医師","空軍");
+   const partial=next("医師","傭兵");
+   const second=next("","傭兵");
+   accept.pause();
+   next("","傭兵",true);
+   const clear=next("","傭兵",true);
+   return [partial.picks,second.picks,clear.picks];
+  });
+  assert.deepEqual(tracked,[["医師",""],["医師","傭兵"],["","傭兵"]]);
   assert(parsed.empty);
   assert.deepEqual(parsed.picks,["医師","空軍","傭兵","祭司","写真家"]);
   assert.equal(parsed.stats.kind,"details");
@@ -112,6 +124,14 @@ const origin="https://cup.test/";
    const strip=await p.locator(".onStrip").boundingBox();
    assert(Math.abs(video.y+video.height-strip.y)<1,"game bottom must meet the pick strip");
    assert(stage.y-video.y<video.height*.05,"top crop below 5%");
+   for(const rail of await p.locator(".draftRail").all()){
+    const rect=await rail.boundingBox(),cards=await rail.locator(".cban").all();
+    for(const card of cards){
+     const b=await card.boundingBox();
+     assert(b.y>=rect.y-1&&b.y+b.height<=rect.y+rect.height+1);
+     if(cards.length<=5)assert(b.width>=rect.width*.8,"BAN card should fill the rail");
+    }
+   }
    for(const box of await p.locator(".cbans,.onPrior,.onMaps").all()){
     const b=await box.boundingBox();
     assert(b.x+b.width<=video.x+1||b.x>=video.x+video.width-1||b.y>=strip.y-1,"draft HUD obscures capture");

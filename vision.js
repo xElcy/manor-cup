@@ -56,13 +56,38 @@ function edges(im,x1,x2,y1,y2,vert,r){
   return v/n;
  });
 }
+// A dimmed BAN card may lose a vertical edge. Check the horizontal
+// borders across its full width before accepting a one-sided candidate.
+function banEdges(im,xs,y,s,r){
+ const d=Math.max(2,Math.round(3*r));
+ function support(x){
+  let total=0;
+  for(const j of [y,y+s]){
+   for(let k=2;k<30;k++){
+    const i=x+s*k/32;
+    const diff=gray(im,i,j)-(gray(im,i,j-d)+gray(im,i,j+d))*.5;
+    if(diff>7)total++;
+   }
+  }
+  return total/56;
+ }
+ const boxes=[];
+ for(const {i,v} of xs){
+  if(v<.32)continue;
+  for(const x of [i-s,i]){
+   if(x<0||x+s>=im.width||boxes.some(b=>Math.abs(b.x-x)<s*1.07))continue;
+   if(support(x)>.69)boxes.push({x,y,s});
+  }
+ }
+ return boxes;
+}
 function row(im,x1,x2,y1,y2,min,max,r,count=0){
  const ys=edges(im,x1,x2,y1,y2,false,r).filter(x=>x.v>(count ? .38 : .06));
  for(const a of ys)for(const b of ys){
   const s=b.i-a.i;
   if(s<min*r||s>max*r)continue;
   const xs=edges(im,x1,x2,a.i+s*.07,b.i-s*.07,true,r);
-  const out=[];
+  const out=count?[]:banEdges(im,xs,a.i,s,r);
   for(const l of xs.sort((a,b)=>a.i-b.i)){
    if(l.v<.21||out.some(o=>Math.abs(o.x-l.i)<s*1.06))continue;
    if(xs.some(u=>u.v>.28&&l.v+u.v>.72&&Math.abs(u.i-l.i-s)<s*.055)){
@@ -159,6 +184,33 @@ function readName(sig,dict){
  }
  return name==="未選択"?"":name;
 }
+// Long names may run into both neighbours. Try centred groups of complete
+// strokes instead of cutting all five labels to the width of a portrait.
+function readLabel(im,x,y,s,dict,ban){
+ if(!dict)return "";
+ const cx=x+s*.5,cy=y+s*1.13;
+ const spans=ink(im,cx,cy,s*(ban?1.65:1.86),s*.194).filter(o=>o.b-o.y>1);
+ let best=.42,name="";
+ for(let i=0;i<spans.length&&spans[i].x<cx;i++){
+  const left=spans[i];
+  for(let j=spans.length-1;j>=i&&spans[j].r>cx;j--){
+   const right=spans[j],off=Math.abs((left.x+right.r)*.5-cx)/s;
+   if(off>.095)continue;
+   const group=spans.slice(i,j+1);
+   const box={...left,r:right.r,y:Math.min(...group.map(o=>o.y)),b:Math.max(...group.map(o=>o.b))};
+   const ratio=(box.r-box.x)/(box.b-box.y);
+   if(ratio<.6||ratio>13)continue;
+   const v=mask(im,box,48,9);
+   for(const t of dict){
+    const d=Math.abs(Math.log(ratio/t.ratio));
+    if(d>.29)continue;
+    const score=dot(v,t.v)-.4*d-.9*off;
+    if(score>best){best=score;name=t.name;}
+   }
+  }
+ }
+ return name;
+}
 function area(im,{w,t,r}){
  const grid=edges(im,w*.19,w*.81,t+90*r,t+780*r,true,r).filter(o=>o.v>.65).sort((a,b)=>a.i-b.i);
  if(grid.length!==4||grid.slice(1).some((o,i)=>Math.abs(o.i-grid[i].i-248*r)>30*r))return;
@@ -184,13 +236,69 @@ function nearest(v,lib,min){
  }
  return name;
 }
+// Debounce each slot on its own. Compression noise in one card must never
+// prevent another card from updating or erase a previously identified name.
+function tracker(){
+ let last,stable;
+ function accept(next){
+  if(!next){last=stable=null;return;}
+  const prev=last;last=next;
+  if(prev?.kind!==next.kind)return;
+  if(stable?.kind!==next.kind)stable=null;
+  const vote=(v,p,old)=>v&&v===p?v:old||"";
+  if(next.kind==="area"){
+   const icons=next.icons.map((o,i)=>({...o,name:vote(o.name,prev.icons[i].name,stable?.icons[i].name)}));
+   return stable={...next,icons};
+  }
+  const picks=next.picks.map((v,i)=>{
+   if(next.empty[i]&&prev.empty[i])return "";
+   return vote(v,prev.picks[i],stable?.picks[i]);
+  });
+  const bans=next.bans.map((row,j)=>{
+   const old=stable?.bans[j]||[];
+   if(row.length!==prev.bans[j].length||row.length<old.length)return old;
+   return row.map((v,i)=>vote(v,prev.bans[j][i],old.length===row.length?old[i]:""));
+  });
+  const map=vote(next.map,prev.map,stable?.map);
+  const phase=vote(next.phase,prev.phase,stable?.phase)||"BAN・PICK";
+  return stable={...next,picks,bans,map,phase};
+ }
+ accept.pause=()=>{last=null;};
+ return accept;
+}
+// For a screenshot of the broadcast window, locate the game between
+// the two rails. Do not treat the site's own portraits as the input.
+function insetFrame(im){
+ const w=im.width,h=im.height,r=h/935;
+ const sides=edges(im,.05*w,.95*w,.17*h,.62*h,true,r).filter(o=>o.v>.74);
+ if(sides.length!==2)return;
+ const x=Math.min(sides[0].i,sides[1].i),width=Math.abs(sides[0].i-sides[1].i);
+ if(width<w*.42||width>w*.84||Math.abs(x+width*.5-w*.5)>.05*w)return;
+ const lines=edges(im,x+.1*width,x+.9*width,3,h-4,false,r).filter(o=>o.v>.7);
+ const end=lines.find(b=>b.i>h*.59&&lines.some(a=>Math.abs(b.i-a.i-width*824/1536)<width*.006));
+ if(!end)return;
+ const y=Math.max(0,Math.round(end.i-width*824/1536)+3);
+ const height=end.i-y-3;
+ const data=new Uint8ClampedArray(width*height*4);
+ for(let j=0;j<height;j++){
+  const p=((y+j)*w+x)*4;
+  data.set(im.data.subarray(p,p+width*4),j*width*4);
+ }
+ return {data,width,height,x,y};
+}
 function reader(catalog){
  let dict;
- function scan(im,previous=[]){
+ function scan(im,previous=[],allowInset=true){
   const fr=active(im),{w,t,r}=fr,b=boxes(im,fr);
   if(!b){
    const cards=area(im,fr);
-   if(!cards)return;
+   if(!cards){
+    const inner=allowInset&&insetFrame(im);
+    if(!inner)return;
+    const found=scan(inner,previous,false);
+    if(found?.icons)for(const o of found.icons){o.x+=inner.x;o.y+=inner.y;}
+    return found;
+   }
    if(!dict&&catalog)dict=fonts(catalog);
    const lib=[...previous,...samples];
    const icons=cards.map(({x,y,s})=>{
@@ -202,13 +310,14 @@ function reader(catalog){
    return {kind:"area",icons};
   }
   if(!dict&&catalog)dict=fonts(catalog);
-  const refs=[];
+  const refs=[],empty=[];
   function read({x,y,s},role,ban){
    const v=norm(patch(im,x,y,s));
    const match=nearest(v,samples,.72);
    const known=!catalog||catalog[role?'hunter':'survivor'].some(c=>c.name===match)?match:'';
-   const label=word(im,x+s*.5,y+s*1.13,s*(ban?1.35:1.12),s*.194);
-   const name=known||readName(label,dict?.[role]);
+   const label=known||readLabel(im,x,y,s,dict?.[role],ban);
+   if(!ban)empty.push(label==="未選択");
+   const name=label==="未選択"?"":label;
    if(!ban&&name&&role===0)refs.push({v,name});
    return name;
   }
@@ -216,7 +325,7 @@ function reader(catalog){
   const bans=b.bans.map((xs,j)=>xs.map(box=>read(box,j,true)));
   const map=readName(word(im,w*.5,t+122*r,w*.42,36*r),dict?.[2]);
   const phase=stageName(im,b,picks,bans);
-  return {kind:"draft",picks,bans,phase,map,refs};
+  return {kind:"draft",picks,bans,phase,map,refs,empty};
  }
  return scan;
 }
@@ -233,10 +342,10 @@ function stageName(im,b,picks,bans){
  });
  if(checks.every(x=>x==="lock"))return "天賦確定";
  if(checks[4]==="talent")return "ハンター天賦";
- if(checks.slice(0,4).filter(x=>x==="talent").length>=2)return "サバイバー天賦";
+ if(checks.slice(0,4).every(x=>x==="talent"))return "サバイバー天賦";
  if(picks[4])return "ハンター PICK";
  const n=picks.slice(0,4).filter(Boolean).length;
- if(n===4)return checks[0]?"サバイバー確定":"サバイバー PICK";
+ if(n===4)return checks.slice(0,4).every(x=>x==="lock")?"サバイバー確定":"サバイバー PICK";
  // Identify the highlighted side. Counts alone cannot distinguish a completed move from the next turn.
  const {w,t,r}=active(im);
  const brightness=f=>{
@@ -291,5 +400,5 @@ function summary(im){
  }
 }
 function result(im){return detailGrid(im)||summary(im);}
-return {reader,result};
+return {reader,result,tracker};
 })();

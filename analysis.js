@@ -1,7 +1,7 @@
 "use strict";
 // Private to this tab. Recognition never writes to Room or the match record.
 const Analysis=(()=>{
- let video,draw,scan,frame,context,screen,auto=false,timer,misses=0,previous="",pending="";
+ let video,draw,scan,frame,context,screen,auto=false,timer,misses=0,previous="",track=Vision.tracker();
  let draft,areaPicks=[],images=new Map(),scene=0,phase="",overrides={},history=[],message="",generation=0;
  const reports=[];
  const labels=["サバイバー 1","サバイバー 2","サバイバー 3","サバイバー 4","ハンター"];
@@ -11,7 +11,7 @@ const Analysis=(()=>{
  ];
  function reset(){
   draft=null;areaPicks=[];images.clear();scene=0;overrides={};history=[];phase="";
-  misses=0;previous=pending="";generation++;
+  misses=0;previous="";track=Vision.tracker();generation++;
  }
  function decorate(f,id){
   if(context!==id){reset();context=id;}
@@ -54,19 +54,24 @@ const Analysis=(()=>{
  function inspect(src,live=false){
   const {canvas,pixels}=capture(src);
   scan??=Vision.reader(Catalog);
-  const res=scan(pixels,draft?.refs);
+  let res=scan(pixels,draft?.refs,!live);
   if(!res){
-   pending="";
+   if(live)track.pause();
    if(live&&++misses>=3&&scene===2&&(phase==="エリア選択"||draft?.picks.every(Boolean))){
     scene=1;phase="試合中";draw();
    }
-   message=live?"BAN・PICK／エリア選択の映像を待っています":"枠を検出できません。上下左右が切れていない画像を選んでください。";
+   message=live?(scene===1?"試合表示中":"BAN・PICK／エリア選択の映像を待っています"):"枠を検出できません。上下左右が切れていない画像を選んでください。";
    return false;
   }
   misses=0;
+  if(live){
+   res=track(res);
+   if(!res){message="候補を照合中…";return false;}
+  }
   const key=JSON.stringify([res.kind,res.picks,res.bans,res.map,res.phase,res.icons?.map(o=>o.name)]);
-  if(live&&pending!==key){pending=key;message="候補を照合中…";return false;}
-  if(live&&previous===key&&scene===2){message=phase+"　解析中";return true;}
+  const waiting=res.kind==="draft"?res.picks.flatMap((name,j)=>!name&&!res.empty[j]?[j===4?"H":"S"+(j+1)]:[]):[];
+  const status=waiting.length?"　要確認　"+waiting.join("・"):"　解析中";
+  if(live&&previous===key&&scene===2){message=phase+status;return true;}
   if(res.kind==="draft"){
    if(areaPicks.length||scene===1)reset();
    const changes=[];
@@ -84,7 +89,7 @@ const Analysis=(()=>{
    phase="エリア選択";
   }
   previous=key;scene=2;
-  message=phase+"　配信画面に反映しました。";
+  message=phase+(live?status:"　配信画面に反映しました。");
   draw();return true;
  }
  function refresh(){
@@ -95,15 +100,23 @@ const Analysis=(()=>{
   }
  }
  function enable(flag){
-  auto=flag;clearInterval(timer);pending=previous="";
+  auto=flag;clearInterval(timer);previous="";track=Vision.tracker();
   $("#scanOpen").textContent=flag?"自動解析中":"映像解析";
   $("#scanOpen").classList.toggle("reading",flag);
+  $("#scanOpen").title="";
   if(flag)timer=setInterval(()=>{
    if(!video?.isConnected){clearInterval(timer);return;}
-   if(!video.videoWidth||video.readyState<2||screen?.querySelector("#scanFiles")?.disabled)return;
+   if(!video.videoWidth||video.readyState<2){
+    $("#scanOpen").textContent="映像待ち";track.pause();return;
+   }
+   if(screen?.querySelector("#scanFiles")?.disabled)return;
    const before=previous,was=message;
    try{inspect(video,true);}catch{message="映像を読み取れませんでした。";}
-   if(before!==previous||was!==message)refresh();
+   if(before!==previous||was!==message||misses===3||(!misses&&$("#scanOpen").textContent==="映像待ち")){
+    $("#scanOpen").textContent=misses>=3&&scene!==1?"映像待ち":message.includes("要確認")?"解析・要確認":"自動解析中";
+    $("#scanOpen").title=message;
+    refresh();
+   }
   },1100);
  }
  function dialog(title,body){

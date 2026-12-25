@@ -22,6 +22,7 @@ function editor(rules){
  let tab=0, role="survivor", openRow=-1, reuseKey="global";
  function refresh(){
   const enabled=bp();
+  $("#openingFields").hidden=!enabled;
   if(!enabled&&(tab===1||tab===2||tab===4))tab=0;
   main.hidden=tab!==0;
   for(const b of tabs.children){
@@ -256,7 +257,8 @@ function setupForm(mode="new"){
    ${list("teams",names)}
    <label>開催日<input type="date" name="date" value="${edit?esc(m.date):date()}"></label>`}
   <div class="pair"><label>形式<select name="bo" ${locked?"disabled":""}>${[1,3,5,7,9].map(v=>`<option value="${v}" ${v===bo?"selected":""}>BO${v}（${(v+1)/2}勝先取）</option>`).join("")}</select></label>
-  <label>試合の進行<select name="bp" ${locked?"disabled":""}><option value="1" ${bp?"selected":""}>BAN・PICKあり</option><option value="0" ${bp?"":"selected"}>結果のみ入力</option></select></label></div></div>`;
+  <label>試合の進行<select name="bp" ${locked?"disabled":""}><option value="1" ${bp?"selected":""}>BAN・PICKあり</option><option value="0" ${bp?"":"selected"}>結果のみ入力</option></select></label></div>
+  ${locked?"":openingFields(["チームA","チームB"],edit?Draft.opening(m,0):preset?.opening??0,edit?m.sets[0]?.sidePlan:preset?.sidePlan)}</div>`;
  dialog(defaults?"カスタム設定":edit?"対戦設定":"新しい対戦",
   (locked?"":rulePanel())+fields+
   (locked?"<p>試合開始後はチーム名と日付のみ変更できます。</p>":`<div class="restore"><button type="button" class="text" data-reset-rules>BAN・PICKと配点を大会式に戻す</button></div>`)+
@@ -273,16 +275,20 @@ function setupForm(mode="new"){
     }
    }
    await commit(d=>{
-    if(defaults){d.preset=data;return;}
+    if(defaults){
+     if(data.bp)[data.opening,data.sidePlan]=openingValues(f);
+     d.preset=data;return;
+    }
     if(edit){
      const a=d.matches[idx];
      if(!locked && data.bo!==a.bo)a.sets=Array.from({length:data.bo},(_,i)=>a.sets[i]||Score.emptySet());
      Object.assign(a,data);
     }else d.matches.push({...data,sets:Array.from({length:data.bo},()=>Score.emptySet())});
+    if(!locked&&data.bp)Draft.configure(edit?d.matches[idx]:d.matches.at(-1),0,...openingValues(f));
    },defaults?"次の対戦の初期設定を保存しました":"保存しました");
    if(!edit&&!defaults){selected=null;location.hash="home"+Room.suffix;render();}
   });
- if(!locked)editor(config);
+ if(!locked){editor(config);bindOpening(["チームA","チームB"]);}
 }
 function scoreTable(points){
  return `<table>${[["脱出人数","0人","1人","2人","3人","4人"],["サバイバー",...points],["ハンター",...points.slice().reverse()]].map(row=>"<tr>"+row.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join("")}</table>`;
@@ -297,5 +303,5 @@ function rules(){
  <p>前後半で陣営を交代し、合計得点の高いチームがセットを獲得します。同点なら引き分けです。</p>
  ${scoreTable(cfg.points)}
  <h3>対戦の勝敗</h3><p>BO${target.bo}は${(target.bo+1)/2}セット先取です。規定セット終了時は勝利セット数、合計得点の順で比較します。どちらも同じ場合は延長戦の前後半を行い、それでも同点なら運営が勝者を決定します。</p>
- ${target.bp?draftRules(cfg,target.bo):"<h3>結果のみ入力</h3><p>BAN・PICKの制限はありません。</p>"}</section>`;
+ ${target.bp?draftRules(cfg,target.bo,target):"<h3>結果のみ入力</h3><p>BAN・PICKの制限はありません。</p>"}</section>`;
 }

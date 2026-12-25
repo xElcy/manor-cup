@@ -25,7 +25,7 @@ const Broadcast=(()=>{
   const i=r.next>=0?r.next:r.rows.findLastIndex(x=>x.status==="終了");
   const s=m.sets[i]||Score.emptySet(),k=Number(s.halves[0]>=0);
   const a=m.bp?Draft.read(m,i):null;
-  const first=a?a.first:s.first,sv=first==null?null:first^k;
+  const first=a?(a.first??a.sidePlan):s.first,sv=first==null?null:first^k;
   const d=s.details?.[k],n=a?.next;
   const maps=a?.entries.filter(x=>x.role==="map"&&x.action==="BAN").map(x=>x.value)||[];
   const bans=[d?.banS,d?.banH].map(x=>x?x.split(/[、,，\n]+/).map(y=>y.trim()).filter(Boolean):[]);

@@ -16,6 +16,28 @@ function play(m,i,side,n){
  assert.equal(Draft.read(m,i).next,null);
  m.sets[i].halves[k]=n;
 }
+test("先攻と鯖先は独立し、後半の交代と次セットの先攻に反映される",()=>{
+ for(const team of [0,1])for(const sv of [0,1]){
+  const m=create(3);
+  Draft.configure(m,0,team,sv);
+  assert.equal(Draft.read(m,0).next.actor,1-team);
+  Draft.apply(m,0,"赤の教会");
+  assert.throws(()=>Draft.configure(m,0,1-team,null));
+  Draft.apply(m,0,"聖心病院");
+  assert.equal(Draft.read(m,0).next.actor,team);
+  Draft.apply(m,0,"軍需工場");
+  assert.equal(m.sets[0].first,sv);
+  assert.equal(Draft.read(m,0).next.actor,1-sv);
+  Draft.apply(m,0,null,true);
+  assert.equal(Draft.read(m,0).next.role,"side");
+  assert.equal(Draft.read(m,0).sidePlan,undefined);
+  play(m,0,sv,3);
+  assert.equal(Draft.read(m,0).next.actor,sv);
+  assert.equal(Draft.opening(m,1),1-team);
+  Draft.configure(m,1,team,null);
+  assert.equal(Draft.opening(m,2),1-team);
+ }
+});
 test("マップBANと陣営選択を一手ずつ取り消せる",()=>{
  const m=create(3);
  assert.equal(Draft.read(m,0).next.actor,1);

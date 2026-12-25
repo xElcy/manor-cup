@@ -75,8 +75,24 @@ const Draft = (() => {
   }
   const stage = (role, action, count, actor, k=-1) =>
     Array.from({length:count},(_,idx)=>({role,action,actor,k,num:idx+1,count}));
+  // Alternate from the most recent explicit choice. Old records start with A.
+  function opening(m,i){
+    for(let j=i;j>=0;j--){
+      const team=m.sets[j]?.opening;
+      if(team===0||team===1)return team^((i-j)%2);
+    }
+    return i%2;
+  }
+  function configure(m,i,team,sidePlan){
+    if(![0,1].includes(team)||![null,0,1].includes(sidePlan))throw Error("先攻と陣営を確認してください。");
+    const s=m.sets[i]??={map:"",first:0,halves:[-1,-1]};
+    if(s.draft?.length||s.halves.some(n=>n>=0))throw Error("このセットの選択はすでに始まっています。");
+    s.opening=team;
+    if(sidePlan===null)delete s.sidePlan;
+    else s.sidePlan=sidePlan;
+  }
   function read(m,i) {
-    const s=m.sets[i]||{}, log=s.draft||[], mapTeam=i%2;
+    const s=m.sets[i]||{}, log=s.draft||[], mapTeam=opening(m,i);
     const rules=m.rules||defaults,r=round(rules,i,m.bo);
     const bans=mapBans(rules,i,m.bo);
     const steps=[
@@ -115,7 +131,7 @@ const Draft = (() => {
       }
     }
     for(const x of entries)if(x.k===next?.k && x.role===next?.role)blocked.set(x.value,x.action);
-    return {map,first,k,steps,next,entries,blocked,start,end,log};
+    return {map,first,mapTeam,sidePlan:s.sidePlan,k,steps,next,entries,blocked,start,end,log};
   }
   function apply(m,i,value,undo=false){
     const b=read(m,i), s=m.sets[i]??={map:"",first:0,halves:[-1,-1]};
@@ -123,12 +139,15 @@ const Draft = (() => {
     const log=s.draft??=[];
     if(undo){
       if(log.length<=b.start)throw Error("前の試合は確定済みです。");
+      if(b.entries.at(-1).role==="side")delete s.sidePlan;
       log.pop();
     }else{
       const n=b.next;
       if(!n||b.blocked.has(value)||(n.role==="side"?![0,1].includes(value):!Catalog[n.role].some(x=>x.name===value)))
         throw Error("この選択はできません。");
       log.push(value);
+      // Record the preselected side as a normal step so it can be undone independently.
+      if(n.role==="map"&&n.action==="PICK"&&[0,1].includes(s.sidePlan))log.push(s.sidePlan);
     }
     const a=read(m,i);
     s.map=a.map||"";
@@ -145,6 +164,6 @@ const Draft = (() => {
       players:Array.from({length:5},(_,j)=>({name:prev?.players[j]?.name||"",char:pick[j]||"",out:""}))
     }:null;
   }
-  return {read,apply,base,round,sources,customize,mapBans,order,validOrder,groups,validate};
+  return {read,apply,opening,configure,base,round,sources,customize,mapBans,order,validOrder,groups,validate};
 })();
 if(typeof module!=="undefined")module.exports=Draft;

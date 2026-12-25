@@ -23,6 +23,44 @@ function reuseNote(cfg,i,bo){
  }
  return notes.length?`<small class="reuseNote">${notes.join("　／　")}</small>`:"";
 }
+function sideLabels(teams){
+ return teams.map((name,t)=>name+" 鯖先 ／ "+teams[1-t]+" ハンター先");
+}
+function openingFields(teams,opening,sidePlan){
+ return `<div id="openingFields">
+ <div class="pair">
+ <label>先攻（マップPICK）<select name="opening">${options(teams,opening)}</select></label>
+ <label>前半の陣営<select name="sidePlan">
+ <option value="">マップPICK後に選ぶ</option>${options(sideLabels(teams),sidePlan)}</select></label>
+ </div>
+ <p class="hint">後攻の <strong id="secondTeam">${esc(teams[1-opening])}</strong> がマップBANと陣営選択を担当します。後半は陣営が交代します。</p></div>`;
+}
+function bindOpening(teams){
+ const form=modal.querySelector("form"), {opening,sidePlan}=form.elements;
+ function refresh(){
+  const names=teams.map((name,t)=>form.elements["t"+t]?.value.trim()||name);
+  const labels=sideLabels(names);
+  names.forEach((name,t)=>{
+   opening.options[t].textContent=name;
+   sidePlan.options[t+1].textContent=labels[t];
+  });
+  $("#secondTeam").textContent=names[1-opening.value];
+ }
+ form.addEventListener("input",e=>{if(["opening","t0","t1"].includes(e.target.name))refresh();});
+ refresh();
+}
+function openingValues(f){
+ return [+f.get("opening"),f.get("sidePlan")===""?null:+f.get("sidePlan")];
+}
+function editOpening(idx){
+ const m=current(),i=Score.result(m).next;
+ if(!m.bp||i<0||m.sets[i]?.draft?.length)return;
+ dialog(setName(m,i)+"　先攻・後攻と陣営",
+  openingFields(m.teams,Draft.opening(m,i),m.sets[i]?.sidePlan)+
+  "<p>次のセットは今回の後攻チームが先攻になります。</p>",
+  "設定を保存",f=>commit(d=>Draft.configure(d.matches[idx],i,...openingValues(f))));
+ bindOpening(m.teams);
+}
 function draftBoard(m,i){
  const a=Draft.read(m,i),n=a.next,r=Draft.round(m.rules||Draft.base(),i,m.bo);
  const step=a.log.length-a.start, num=a.end-a.start;
@@ -39,7 +77,9 @@ function draftBoard(m,i){
  };
  let choices="";
  if(n&&admin){
-  if(n.role==="side")choices=`<div class="pickSide">${[0,1].map(t=>button("selectBP",team(m,t)+" が前半サバイバー","outline",'data-value="'+t+'"')).join("")}</div>`;
+  if(n.role==="side")choices=`<div class="pickSide">${[n.actor,1-n.actor].map(t=>
+    button("selectBP",team(m,n.actor)+(t===n.actor?" がサバイバー先（鯖先）":" がハンター先"),"outline",'data-value="'+t+'"')).join("")}
+    <small>後半は自動で交代します。</small></div>`;
   else choices=`<div class="pool ${n.role}">${Catalog[n.role].map(c=>{
    const why=a.blocked.get(c.name);
    return `<button type="button" data-act="selectBP" data-value="${esc(c.name)}" ${why?"disabled":""}>${picture(c.name)}<span>${esc(c.name)}</span>${why?"<b>"+why+"</b>":""}</button>`;
@@ -51,6 +91,12 @@ function draftBoard(m,i){
  <div class="draftTop"><div class="en">${setName(m,i)} ・ ${sides[a.k]}</div>
  <h3>${turn} ${esc(title)} ${n?.count>1?n.num+" / "+n.count:""}</h3><span>${step} / ${num}</span></div>
  <div class="progress"><i style="width:${step/num*100}%"></i></div>
+ <div class="openingRow">
+ <span>先攻　${tag(a.mapTeam,team(m,a.mapTeam))}　マップPICK</span>
+ <span>後攻　${tag(1-a.mapTeam,team(m,1-a.mapTeam))}　${Draft.mapBans(m.rules||Draft.base(),i,m.bo)?"マップBAN・":""}陣営選択</span>
+ ${!isChar&&a.sidePlan!=null?`<span>${esc(sideLabels(m.teams)[a.sidePlan])}</span>`:""}
+ ${admin&&!a.log.length?button("opening","先攻・陣営を変更","outline"):""}
+ </div>
  ${m.rules?reuseNote(m.rules,i,m.bo):""}
  <div class="mapRow">${mapBans.length?`<span>マップ BAN　${mapBans.map(esc).join(" ・ ")}</span>`:""}
  ${a.map?`<span>${picture(a.map)} PICK　${esc(a.map)}</span>`:""}${isChar?`<span>サバイバー　${tag(a.k?1-a.first:a.first,team(m,a.k?1-a.first:a.first))}　／　ハンター　${tag(a.k?a.first:1-a.first,team(m,a.k?a.first:1-a.first))}</span>`:""}</div>
@@ -76,12 +122,13 @@ async function draftClick(b,idx){
   if($(".draft") && anchor<0) $(".draft").scrollIntoView({block:"start"});
  }catch(err){toast(err.message);}finally{busy=false;}
 }
-function draftRules(cfg,bo){
+function draftRules(cfg,bo,target){
  const counts=Array.from({length:bo+1},(_,i)=>Draft.mapBans(cfg,i,bo));
+ const teams=target.teams||["チームA","チームB"],first=target.sets?Draft.opening(target,0):target.opening??0;
  return `<h3>事前BAN</h3>
  ${Object.entries(banLabels).map(([key,label])=>`<p>${label}　${cfg.blocked[key].map(esc).join("、")||"なし"}</p>`).join("")}
  <h3>マップと陣営</h3>
- <p>チームAが最初にマップをPICKし、チームBが前半の陣営を選びます。マップBANがあるセットは、陣営を選ぶ側がPICK前にBANします。権利はセットごとに交代し、前後半は同じマップで戦います。</p>
+ <p>第1セットは ${esc(teams[first])} が先攻（マップPICK）、${esc(teams[1-first])} が後攻（陣営選択）です。マップBANがある場合は後攻がPICK前にBANします。先攻はセットごとに交代し、各セットの開始前に変更できます。前後半は同じマップで陣営を交代します。</p>
  <p>マップBAN　${counts.some(Boolean)?"セット別":"全てオフ"}<br>マップの再使用　${restrictions[cfg.maps]}${bo===9&&cfg.maps==="all"?"（延長のみ再使用可）":""}<br>グローバルBAN　${restrictions[cfg.global]}（チームごと）</p>
  <h3>セットごとの進行</h3>
  ${Array.from({length:bo+1},(_,i)=>{

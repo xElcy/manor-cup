@@ -319,7 +319,7 @@ function editSet(i){
  }).join("");
  dialog(setName(m,i)+"　結果入力",`
  <div class="pair"><label>マップ<input ${m.bp?"readonly":""} name="map" maxlength="32" list="maps" value="${esc(s.map)}" placeholder="選択または入力"></label>
- <label>前半のサバイバー<select ${m.bp?"disabled":""} name="first">${options(m.teams,s.first)}</select></label></div>
+ <label>前半の陣営<select ${m.bp?"disabled":""} name="first">${options(sideLabels(m.teams),s.first)}</select></label></div>
  ${list("maps",maps)}${list("players",known.map(p=>p.name))}${list("chars",known.map(p=>p.char))}
  ${halves}<p>個人結果を4人分選ぶと脱出人数に反映します。前半だけでも保存できます。</p>`,cloud?"保存して共有":"結果を保存",f=>commit(d=>{
  const a=d.matches[idx], first=m.bp?s.first:Number(f.get("first")), counts=[+f.get("n0"),pending?-1:+f.get("n1")];
@@ -397,6 +397,7 @@ document.addEventListener("click",async e=>{
  if(!admin)return;
  switch(act){
  case "selectBP":case "undoBP":await draftClick(b,idx);break;
+ case "opening":editOpening(idx);break;
  case "importLocal":importLocal();break;
  case "settings":settings();break;
  case "rename":renameTournament();break;

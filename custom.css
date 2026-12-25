@@ -1,3 +1,8 @@
+.openingRow{display:flex;flex-wrap:wrap;align-items:center;font-size:13px;gap:8px 20px;color:var(--dim);overflow-wrap:anywhere}
+.openingRow button{margin-left:auto}
+#openingFields label{min-width:0}
+#openingFields select{width:100%;max-width:100%}
+#openingFields .hint{color:var(--dim);font-size:13px;overflow-wrap:anywhere}
 .lobbyBtns,.editTabs,.ruleTypes,.ruleLine,.filterRow,.shortcut,.moveRow,.ruleCaption{display:flex;align-items:center;gap:10px}
 .lobbyBtns{flex-wrap:wrap;align-items:stretch}
 .lobbyBtns .outline{background:#0d0e1380}

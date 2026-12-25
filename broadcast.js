@@ -95,8 +95,32 @@ const Broadcast=(()=>{
   </div>`;
  }
  // Scene selection is local to the person sharing this window.
- const layouts=["自動","試合","BAN・PICK","編成紹介","試合結果","外枠"];
- let scene=0,latest;
+ const layouts=["自動","試合","BAN・PICK","編成紹介","試合結果","外枠","待機・次戦予告"];
+ let scene=0,latest,scoreKey,showResult=false,resultTimer;
+ function waitingCard(data,f){
+  const upcoming=f.done?data.upNext:f.m?.teams;
+  const subtitle=f.awaitingScore?"結果を集計中":f.judge?"判定待ち":f.done||!f.m?"次の対戦":setName(f.m,f.i)+"　"+sides[f.k];
+  const team=t=>`<div class="club${t}"><strong style="font-size:${Math.min(78,Math.floor(1240/Math.max(1,Array.from(upcoming[t]).length)))}px">${esc(upcoming[t])}</strong></div>`;
+  return `<div class="castWaiting"><small>${line(data.title,32)}</small>
+   <h2>${subtitle}</h2>
+   ${upcoming&&!f.judge&&!f.awaitingScore?`<section>${team(0)}<i>VS</i>${team(1)}</section>`:""}
+   <p>${!f.done&&f.map&&!f.awaitingScore?esc(f.map)+"　／　":""}${f.done&&!upcoming?"次の対戦をお待ちください":f.awaitingScore||f.judge?"しばらくお待ちください":"まもなく開始"}</p></div>`;
+ }
+ function autoScene(data,f){
+  const count=f.rows.reduce((n,r)=>n+r.halves.filter(Boolean).length,0);
+  const key=[data.matches.length,count,f.done,f.judge].join("/");
+  if(key!==scoreKey){
+   clearTimeout(resultTimer);
+   showResult=count>0&&(f.done||f.judge||scoreKey!=null&&+scoreKey.split("/")[0]===data.matches.length&&+scoreKey.split("/")[1]<count);
+   scoreKey=key;
+   if(showResult)resultTimer=setTimeout(()=>{showResult=false;if(stage.isConnected)draw();},8500);
+  }
+  const started=f.m?.bp?Draft.read(f.m,f.i).entries.some(x=>x.k===f.k||!f.k&&x.role==="map"):!!f.map&&!f.k;
+  if(!f.done&&!f.judge&&(f.scene||started))showResult=false;
+  if(showResult)return 4;
+  if(f.done||f.judge)return 6;
+  return f.scene||(f.m&&!started?6:f.n?2:1);
+ }
  function live(data,f){
   const {m,wins,total,i,k,map,rows}=f;
   const draws=rows.filter(r=>r.status==="終了"&&r.pts[0]===r.pts[1]).length;
@@ -179,13 +203,14 @@ const Broadcast=(()=>{
  function draw(){
   const base=frameData(latest);
   const f=overlay?base:Analysis.decorate(base,[latest.matches.length,base.i,base.k,base.m?.date].join("/"));
-  const choice=overlay?5:scene||(f.done||f.judge?4:f.scene||(f.n?2:1));
+  const automatic=overlay?5:autoScene(latest,f);
+  const choice=scene||automatic;
   const changed=stage.dataset.scene!==String(choice);
   if(changed){
    board.getAnimations().forEach(a=>a.cancel());
    stage.dataset.scene=choice;
   }
-  const html=choice===5?graphics(latest,f):choice===4?results(latest,f):
+  const html=choice===7?"":choice===6?waitingCard(latest,f):choice===5?graphics(latest,f):choice===4?results(latest,f):
     choice===1?live(latest,f):draftScene(latest,f,choice===3);
   if(html!==board.last){board.innerHTML=html;board.last=html;}
   if(changed&&choice===2&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
@@ -315,7 +340,7 @@ const Broadcast=(()=>{
   const host=document.createElement("div");
   host.id="production";
   host.innerHTML=`${overlay?"":`<div class="castTools">
-   <b>配信画面</b><select id="castScene" aria-label="配信レイアウト" title="全画面でも数字キー 1〜6 で切り替え">${layouts.map((name,j)=>`<option value="${j}">${j+1}　${name}</option>`).join("")}</select><button id="castStart" class="gold">画面を選ぶ</button><button id="castStop" class="outline" disabled>映像を停止</button>
+   <b>配信画面</b><select id="castScene" aria-label="配信レイアウト" title="全画面でも数字キー 1〜7 で切り替え">${layouts.map((name,j)=>`<option value="${j}">${j+1}　${name}</option>`).join("")}</select><button id="castStart" class="gold">画面を選ぶ</button><button id="castStop" class="outline" disabled>映像を停止</button>
    <button id="castAudio" class="outline" disabled>音声なし</button>
    <meter id="castLevel" min="0" max="1" value="0" style="width:58px" aria-label="ゲーム音量" title="ゲーム音量" hidden></meter>
    <button id="changeAudio" class="text" hidden>音源変更</button>
@@ -336,7 +361,7 @@ const Broadcast=(()=>{
   $("#castScene").onchange=e=>{scene=Number(e.target.value);draw();e.target.blur();};
   document.addEventListener("keydown",e=>{
    if(document.querySelector("dialog[open]")||e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target.tagName==="SELECT"||!stage.isConnected)return;
-   if(/^[1-6]$/.test(e.key)){scene=Number(e.key)-1;draw();}
+   if(/^[1-7]$/.test(e.key)){scene=Number(e.key)-1;draw();}
    if(e.key.toLowerCase()==="f")full();
   });
   video=$("#castScreen video");

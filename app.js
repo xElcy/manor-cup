@@ -107,7 +107,18 @@ function board(m) {
   <div class="lines"><div class="breakdown labels"><span>チーム</span><span>前半</span><span>後半</span><span>合計</span></div>${scores}</div>
   <div class="linkrow">${!m.bp && !has && admin && row.status!=="実施なし"?"マップ・結果を設定":"試合詳細"}${icon("right",14)}</div></button>`;
  }).join("")}</div>
- ${admin?`<div class="bottom">${button("editMatch",icon("pencil",15)+"対戦設定","text")}${!r.done?newButton():""}</div>`:""}`;
+ ${admin?`<div class="bottom">${button("editMatch",icon("pencil",15)+"対戦設定","text")}${m===state.matches.at(-1)?button("upNext","次戦予告","outline"):""}${!r.done?newButton():""}</div>`:""}`;
+}
+function editPreview(){
+ const count=state.matches.length;
+ dialog("配信の次戦予告",`<p>この対戦が終わると、待機画面に表示します。両方を空にして保存すると予告を解除します。</p>
+ <div class="pair">${[0,1].map(i=>`<label>チーム${i?"B":"A"}<input name="next${i}" list="nextTeams" maxlength="22" value="${esc(state.upNext?.[i])}"></label>`).join("")}</div>
+ ${list("nextTeams",state.matches.flatMap(m=>m.teams))}`,"予告を保存",f=>{
+  const teams=[0,1].map(i=>f.get("next"+i).trim());
+  if(teams.some(Boolean)&&(!teams.every(Boolean)||teams[0]===teams[1]))throw Error("異なるチーム名を2つ入力してください。");
+  if(state.matches.length!==count)throw Error("対戦が変わりました。予告を開き直してください。");
+  return commit(d=>{d.upNext=teams[0]?teams:null;});
+ });
 }
 function historyPage(){
  return heading("対戦履歴",admin?newButton():"") + (state.matches.map((m,i)=>{
@@ -188,7 +199,9 @@ function mergeChanges(base,draft,latest){
  }
  if(base.rev===latest.rev)return draft;
  const out=structuredClone(latest);
- for(const k of ["title","art","historyArt","rulesArt","preset"]){
+ for(const k of ["title","art","historyArt","rulesArt","preset","upNext"]){
+  if(k==="upNext"&&(!equal(base[k],draft[k])&&latest.matches.length!==base.matches.length||
+   base.matches.length!==draft.matches.length&&!equal(base[k],latest[k])))conflict();
   if(equal(base[k],draft[k]))continue;
   if(!equal(base[k],latest[k])&&!equal(draft[k],latest[k]))conflict();
   out[k]=draft[k];
@@ -407,6 +420,7 @@ document.addEventListener("click",async e=>{
  case "rename":renameTournament();break;
  case "custom":setupForm("defaults");break;
  case "new":setupForm();break;
+ case "upNext":editPreview();break;
  case "editMatch":setupForm("edit");break;
  case "input":editSet(Number.isInteger(i)?i:Score.result(current()).next);break;
  case "judge":dialog("延長戦の判定",`<label>勝者<select name="winner" required><option value="">選択してください</option>${options(current().teams,current().decision)}</select></label><label>判定理由<input name="reason" value="${esc(current().reason)}" placeholder="試合時間など" required maxlength="100"></label>`,"勝者を確定",f=>commit(d=>{
@@ -415,7 +429,7 @@ document.addEventListener("click",async e=>{
  if(!a.reason)throw Error("理由を入力してください。");
  }));break;
  case "delete":if(formBase.rev!==state.rev)return toast("記録が更新されました。対戦設定を開き直してください。");dialog("対戦を削除",`<p>第${idx+1}対戦　${esc(current().teams.join(" vs "))} の記録を削除します。元に戻せません。</p>`,"削除する",async()=>{
- await commit(d=>{d.matches.splice(idx,1);});selected=null;render();
+ await commit(d=>{if(idx===d.matches.length-1)d.upNext=null;d.matches.splice(idx,1);});selected=null;render();
  });break;
  case "imageExport":ResultsImage.open();break;
  }

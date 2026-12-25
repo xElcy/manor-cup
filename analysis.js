@@ -5,7 +5,7 @@ const Analysis=(()=>{
  let draft,areaPicks=[],images=new Map(),scene=0,phase="",overrides={},history=[],message="",generation=0;
  const reports=[];
  let sharing=false,areaHunter="",introAt=0,gameVotes=0,armed=false,freeze=false;
- let outcome="",votes=0,heldResult=false,holdUntil=0,notice="",snapshot="",writePending=false;
+ let outcome="",votes=0,heldResult=false,notice="",snapshot="",writePending=false;
  const studio=()=>admin&&Broadcast.active;
  function status(text){
   notice=text;
@@ -80,7 +80,6 @@ const Analysis=(()=>{
   if(heldResult&&!armed)return true;
   if(!heldResult){
    remember(data,canvas);heldResult=true;
-   if(frame.m)holdUntil=Date.now()+8500;
    message=count+"人脱出　試合後分析で確認できます";
    draw();
   }
@@ -101,14 +100,14 @@ const Analysis=(()=>{
  }
  function decorate(f,id){
   if(context!==id){
-   if(context?.split("/")[0]!==id.split("/")[0]){groups=[[],[]];group=0;holdUntil=0;heldResult=false;}
+   if(context?.split("/")[0]!==id.split("/")[0]){groups=[[],[]];group=0;heldResult=false;}
    reset();context=id;frame=f;
    if(screen?.open&&$("#localPrior"))priorControls();
   }
   if(sharing&&frame?.m?.bp&&f.m?.bp&&
    (frame.m.sets[f.i]?.draft?.length||0)>(f.m.sets[f.i]?.draft?.length||0))freeze=true;
   frame=f;
-  if(holdUntil>Date.now()&&f.rows.some(r=>r.halves.some(Boolean)))return {...f,scene:4};
+  if(heldResult&&armed&&!f.done&&!f.judge)return {...f,scene:6,awaitingScore:true};
   const localPrior=f.m?.bp?[]:groups[group];
   if(!scene&&!draft&&!areaPicks.length&&!Object.keys(overrides).length&&!localPrior.length)return f;
   // Area order can change after picks. Only fill unresolved slots with unassigned names.
@@ -162,7 +161,6 @@ const Analysis=(()=>{
    res=scan(wide.pixels,draft?.refs,false);
    if(res)({canvas,pixels}=wide);
   }
-  if(holdUntil&&Date.now()>=holdUntil){holdUntil=0;draw();}
   if(!res){
    if(live)track.pause();
    misses++;
@@ -170,9 +168,9 @@ const Analysis=(()=>{
    const cue=Vision.scene(pixels)||(wide&&Vision.scene(wide.pixels));
    gameVotes=cue==="game"?gameVotes+1:0;
    if(cue==="glass"||gameVotes>=(live?2:1)){
-    armed=true;holdUntil=0;heldResult=false;
+    armed=true;heldResult=false;
     switchTo(1,"試合中");
-   }else if(scene===2&&misses>=2&&(areaPicks.length||draft?.locks?.every(Boolean)||phase==="ハンター天賦")){
+   }else if(scene===7&&misses>=(live?2:1)||scene===2&&misses>=(live?5:1)&&(draft?.locks?.every(Boolean)||phase==="ハンター天賦")){
     switchTo(3,"編成紹介");
    }else if(scene===3&&Date.now()-introAt>30000){
     switchTo(1,"試合中");
@@ -187,14 +185,14 @@ const Analysis=(()=>{
    if(!res){message="候補を照合中…";return false;}
   }
   if(res.kind==="draft"&&(areaPicks.length||scene===1||heldResult))reset();
-  armed=true;holdUntil=0;heldResult=false;
+  armed=true;heldResult=false;
   const key=JSON.stringify([res.kind,res.ready,res.hunter,res.locks,res.picks,res.bans,res.map,res.phase,res.conflicts,res.icons?.map(o=>o.name)]);
   const waiting=res.kind==="draft"?res.picks.flatMap((name,j)=>!name&&!res.empty[j]?[j===4?"H":"S"+(j+1)]:[]):[];
   for(const key of Object.keys(res.conflicts||{})){
    if(key.startsWith("b")&&!overrides[key]&&frame.bans[key[1]]?.[key.slice(3)]!==Draft.blankBan)waiting.push((key[1]==="0"?"サバイバー":"ハンター")+"BAN "+(+key.slice(3)+1));
   }
   const status=waiting.length?"　要確認　"+waiting.join("・"):"　解析中";
-  if(live&&previous===key){if(scene===3)introAt=Date.now();message=phase+status;publish();return true;}
+  if(live&&previous===key&&(res.kind!=="area"||scene===7)){message=phase+status;publish();return true;}
   if(res.kind==="draft"){
    areaHunter="";
    const changes=[];
@@ -213,10 +211,8 @@ const Analysis=(()=>{
    phase="エリア選択";
   }
   previous=key;
-  if(res.phase==="天賦確定"||res.kind==="area"||scene===3&&res.phase==="ハンター天賦"){
-   introAt=Date.now();
-   scene=3;phase="編成紹介";
-  }else scene=2;
+  // Keep the whole area map visible even after all four green checks appear.
+  scene=res.kind==="area"?7:2;
   message=phase+(live?status:"　配信画面に反映しました。");
   draw();
   if(live)publish();
@@ -373,7 +369,7 @@ const Analysis=(()=>{
    (studio()?'<label class="scanToggle"><input id="syncScan" type="checkbox" '+(sharing?'checked':'')+'> 管理・観戦画面に自動登録</label>'+
     '<p>最新の対戦が対象です。安定したBAN、確定したPICK、4人の脱出状況から計算した得点を共有します。結果登録後は次の前後半・セットへ進みます。解析を担当するPCだけでオンにしてください。</p><div class="readSummary" id="readSync" role="status"></div>':
     '<p class="readSummary">閲覧専用です。大会に自動登録するには管理画面の「配信・同期」から開いてください。</p>')+
-   '<p>「自動」では天賦確定から編成を紹介し、エリア選択で人格を追加します。ガラスが割れる演出か試合画面を検出すると映像に戻ります。数字キーで 4 編成紹介 ／ 2 試合 ／ 1 自動。画像はファイル名順に読みます。</p>'+
+   '<p>「自動」ではエリア選択を最後まで全画面で映し、ロード中に編成と人格を紹介します。試合後は結果から次戦予告に切り替わります。数字キーで 4 編成紹介 ／ 2 試合 ／ 1 自動。</p>'+
    sourceControls(true)+'<p class="readMessage" id="readStatus" role="status"></p><details class="priorControls"><summary>グローバルBANの履歴</summary><div id="localPrior"></div></details><div id="adjust"></div>'+
    '<p>チーム・陣営とマップBANは管理画面で設定します。マップPICKは認識できた場合のみ同期します。設定と異なるBANや未検出の枠は管理画面で補ってください。</p>'+
    '<p>人格アイコンと画像は端末内だけで扱います。管理画面の確定分は上書きしません。</p>'+
@@ -392,7 +388,7 @@ const Analysis=(()=>{
   $("#autoScan").onchange=e=>{enable(e.target.checked);
    if(!auto&&studio()){$("#syncScan").checked=false;status("自動登録はオフです");}
    message=auto?"映像を待っています。":"自動解析を止めました。表示は維持します。";refresh();};
-  $("#clearScan").onclick=()=>{reset();holdUntil=0;heldResult=false;draw();message="リセットしました。";refresh();};
+  $("#clearScan").onclick=()=>{reset();heldResult=false;draw();message="リセットしました。";refresh();};
   sources(src=>inspect(src),(n,m)=>{message=n+" / "+m+" 枚を認識　"+message;refresh();});
   refresh();
  }

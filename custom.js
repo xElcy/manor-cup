@@ -253,7 +253,7 @@ function setupForm(mode="new"){
  const names=state.matches.flatMap(x=>x.teams);
  const fields=`<div id="matchFields">
   ${defaults?"<p>今後作成する対戦の初期設定です。登録済みの対戦には影響しません。</p>":`
-   <div class="pair">${[0,1].map(t=>`<label class="c${t}">チーム${t?"B":"A"}<input name="t${t}" list="teams" value="${edit?team(m,t):""}" maxlength="22" placeholder="チーム名"></label>`).join("")}</div>
+   <div class="pair">${[0,1].map(t=>`<label class="c${t}">チーム${t?"B":"A"}<input name="t${t}" list="teams" value="${edit?team(m,t):esc(state.upNext?.[t])}" maxlength="22" placeholder="チーム名"></label>`).join("")}</div>
    ${list("teams",names)}
    <label>開催日<input type="date" name="date" value="${edit?esc(m.date):date()}"></label>`}
   <div class="pair"><label>形式<select name="bo" ${locked?"disabled":""}>${[1,3,5,7,9].map(v=>`<option value="${v}" ${v===bo?"selected":""}>BO${v}（${(v+1)/2}勝先取）</option>`).join("")}</select></label>
@@ -283,7 +283,10 @@ function setupForm(mode="new"){
      const a=d.matches[idx];
      if(!locked && data.bo!==a.bo)a.sets=Array.from({length:data.bo},(_,i)=>a.sets[i]||Score.emptySet());
      Object.assign(a,data);
-    }else d.matches.push({...data,sets:Array.from({length:data.bo},()=>Score.emptySet())});
+    }else{
+     d.matches.push({...data,sets:Array.from({length:data.bo},()=>Score.emptySet())});
+     d.upNext=null;
+    }
     if(!locked&&data.bp)Draft.configure(edit?d.matches[idx]:d.matches.at(-1),0,...openingValues(f));
    },defaults?"次の対戦の初期設定を保存しました":"保存しました");
    if(!edit&&!defaults){selected=null;location.hash="home"+Room.suffix;render();}

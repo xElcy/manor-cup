@@ -24,6 +24,14 @@ html[data-cast=overlay],html[data-cast=overlay] body{background:transparent;colo
 .castIdle button{font-size:27px;padding:18px 58px}
 .playing .castIdle{display:none}
 #castSignal{position:absolute;right:156px;top:90px;padding:5px 16px;font-size:19px;background:#411d1bf2;border-left:4px solid #e27c70}
+#castBoard .castWaiting{inset:0;display:grid;align-content:center;justify-items:center;gap:38px;color:#fff;text-align:center;background:linear-gradient(#090c16c9,#10152692,#080b14ec),var(--poster) center 44%/cover,#10131b;text-shadow:0 3px 9px #000}
+.castWaiting small{font:600 36px var(--serif);letter-spacing:.08em;color:#ebd4a9}
+.castWaiting h2{font:700 58px var(--serif);letter-spacing:.12em}
+.castWaiting section{display:grid;grid-template-columns:1fr 180px 1fr;width:1660px;align-items:stretch;margin:30px 0}
+.castWaiting section div{display:grid;place-items:center;padding:20px 38px;min-height:210px;overflow-wrap:anywhere;border-block:2px solid var(--accent);background:linear-gradient(105deg,var(--shadow),#11141ade)}
+.castWaiting section div:last-child{background:linear-gradient(-105deg,var(--shadow),#11141ade)}
+.castWaiting i{align-self:center;font:italic 700 68px Georgia;color:#efd39f}
+.castWaiting p{font-size:32px;letter-spacing:.15em}
 #castBoard{pointer-events:none;position:absolute;inset:0}
 #castBoard>div{position:absolute;display:flex;background-color:var(--ink)}
 #castBoard .t1{--team:var(--cool);--deep:#1a4b71;--light:#346986}

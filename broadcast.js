@@ -138,13 +138,19 @@ const Broadcast=(()=>{
     return `<div><small>S${j+1}</small>${(role==="hunter"?[4]:[0,1,2,3]).map(p=>`<span>${picture(picks[p]?.char)||esc(picks[p]?.char)||lock}</span>`).join("")}</div>`;
    }).join("")}</div>`;
   }
-  return `${prior("survivor",side)}${prior("hunter",hu)}
-  <div class="onStrip">
-   ${maps.length?`<div class="onMaps">MAP BAN　${maps.map(esc).join("　/　")}</div>`:""}
+  return `<div class="draftRail railLeft club${side}">
+   ${prior("survivor",side)}
    ${banRow(bans[1],"hunter",round.hunter,n?.role==="hunter"&&n.action==="BAN")}
+  </div>
+  <div class="draftRail railRight club${hu}">
+   ${prior("hunter",hu)}
    ${banRow(bans[0],"survivor",round.survivor,n?.role==="survivor"&&n.action==="BAN")}
+  </div>
+  <div class="onStrip">
    ${group}
-   <div class="onDesk">${mainMap}<div class="onFight"><b>${names(sv)}</b> VS <b>${names(sv==null?null:hu)}</b></div>
+   <div class="onDesk">${mainMap}
+    ${maps.length?`<div class="onMaps">MAP BAN　${maps.map(esc).join(" / ")}</div>`:""}
+    <div class="onFight"><b>${names(sv)}</b> VS <b>${names(sv==null?null:hu)}</b></div>
     <strong>${line(phase,17)}</strong><small>${line(last||data.title,20)}</small></div>
    ${hunter}
   </div>`;
@@ -165,10 +171,17 @@ const Broadcast=(()=>{
  function draw(){
   const f=frameData(latest);
   const choice=overlay?5:scene||(!f.m?1:f.done||f.judge?4:f.n?2:1);
-  stage.dataset.scene=choice;
+  const changed=stage.dataset.scene!==String(choice);
+  if(changed){
+   board.getAnimations().forEach(a=>a.cancel());
+   stage.dataset.scene=choice;
+  }
   const html=choice===5?graphics(latest):choice===4?results(latest,f):
     choice===1?live(latest,f):draftScene(latest,f,choice===3);
   if(html!==board.last){board.innerHTML=html;board.last=html;}
+  if(changed&&choice===2&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+   board.animate([{opacity:0},{opacity:1}],{duration:180,delay:220,fill:"backwards"});
+  }
   if(!overlay)$("#castScene").value=scene;
  }
  function fit(){

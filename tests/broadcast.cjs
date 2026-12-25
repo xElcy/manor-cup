@@ -60,17 +60,44 @@ const origin="https://cup.test/";
   await p.click("#castCenter");await p.waitForSelector("#castStage.playing");
   await p.click("#castFull");
   await p.waitForFunction(()=>document.fullscreenElement);
+  async function checkCapture(draft){
+   await p.evaluate(async()=>{
+    const capture=document.querySelector("#castScreen");
+    capture.getBoundingClientRect();
+    await Promise.all(capture.getAnimations().map(a=>a.finished));
+   });
+   const video=await p.locator("video").boundingBox(),stage=await p.locator("#castStage").boundingBox();
+   assert(Math.abs(video.width-stage.width*(draft ? .8 : 1))<1);
+   assert(Math.abs(video.width/video.height-16/9)<.001);
+   if(!draft){assert(Math.abs(video.y-stage.y)<1);return;}
+   const strip=await p.locator(".onStrip").boundingBox();
+   assert(Math.abs(video.y+video.height-strip.y)<1,"game bottom must meet the pick strip");
+   assert(stage.y-video.y<video.height*.05,"top crop below 5%");
+   for(const box of await p.locator(".cbans,.onPrior,.onMaps").all()){
+    const b=await box.boundingBox();
+    assert(b.x+b.width<=video.x+1||b.x>=video.x+video.width-1||b.y>=strip.y-1,"draft HUD obscures capture");
+   }
+  }
   const update=async()=>{record.rev++;await wait();};
   record.matches.push(match);
   Draft.apply(match,1,values.shift());await update();
   assert.equal(await p.innerText(".onDesk strong"),"マップ PICK");
+  await checkCapture(true);
   for(const v of values.slice(0,-1))Draft.apply(match,1,v);
   await update();
   const snap=async n=>{if(preview){await p.waitForTimeout(1600);await p.screenshot({path:preview+"/"+n+".png"})}};
   assert.equal(await p.innerText(".onDesk strong"),"ハンター PICK");await snap("draft");
   Draft.apply(match,1,values.at(-1));await update();
   assert.equal(await p.locator(".onScore").count(),2);await snap("live");
+  await checkCapture(false);
   await p.keyboard.press("3");await snap("bp-cast");
+  await checkCapture(true);
+  await p.emulateMedia({reducedMotion:"reduce"});
+  await p.keyboard.press("2");await checkCapture(false);
+  await p.keyboard.press("3");await checkCapture(true);
+  assert.equal(await p.locator("#castScreen").evaluate(el=>el.getAnimations().length),0);
+  await p.emulateMedia({reducedMotion:"no-preference"});
+  console.log("Automatic and manual game framing, return and reduced motion OK");
   await p.keyboard.press("4");await snap("lineup");
   await p.keyboard.press("6");
   assert.equal(await p.innerText(".cphase strong"),"試合中");

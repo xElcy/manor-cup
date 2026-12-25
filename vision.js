@@ -103,8 +103,9 @@ function boxes(im,frame){
  const sv=row(im,.03*w,.505*w,t+520*r,t+850*r,114,190,r,4);
  if(!sv.length)return;
  const {y,s}=sv[0];
- const hu=row(im,.55*w,.93*w,y-6*r,y+s+6*r,s/r-5,s/r+5,r,0);
- if(hu.length!==1)return;
+ let hu=row(im,.55*w,.93*w,y-6*r,y+s+6*r,s/r-5,s/r+5,r,0);
+ // The right frame fades during talent selection. The name stays centred on the column.
+ if(hu.length!==1)hu=[{x:w*.73-s/2,y,s,estimated:true}];
  const bans=[.5,.015].map(l=>row(im,l*w,(l+.485)*w,t+295*r,t+500*r,70,116,r));
  return {picks:[...sv,...hu],bans};
 }
@@ -186,10 +187,10 @@ function readName(sig,dict){
 }
 // Long names may run into both neighbours. Try centred groups of complete
 // strokes instead of cutting all five labels to the width of a portrait.
-function readLabel(im,x,y,s,dict,ban){
+function readLabel(im,x,y,s,dict,ban,hunter=false){
  if(!dict)return {name:"",score:0};
  const cx=x+s*.5,cy=y+s*1.13;
- const spans=ink(im,cx,cy,s*(ban?1.65:1.86),s*.194).filter(o=>o.b-o.y>1);
+ const spans=ink(im,cx,cy,s*(hunter?2.55:ban?1.65:1.86),s*.194).filter(o=>o.b-o.y>1);
  let best=.42,name="";
  for(let i=0;i<spans.length&&spans[i].x<cx;i++){
   const left=spans[i];
@@ -205,6 +206,19 @@ function readLabel(im,x,y,s,dict,ban){
     const d=Math.abs(Math.log(ratio/t.ratio));
     if(d>.29)continue;
     const score=dot(v,t.v)-.4*d-.9*off;
+    if(score>best){best=score;name=t.name;}
+   }
+  }
+ }
+ if(hunter){
+  // With no neighbours, use the whole line too, including corner brackets.
+  for(const dy of [.125,.145]){
+   const sig=word(im,cx,y+s*(1+dy),s*2.55,s*.2);
+   if(!sig)continue;
+   for(const t of dict){
+    const d=Math.abs(Math.log(sig.ratio/t.ratio));
+    if(d>.26)continue;
+    const score=dot(sig.v,t.v)-.4*d;
     if(score>best){best=score;name=t.name;}
    }
   }
@@ -257,7 +271,7 @@ function tracker(){
   const vote=(v,p,old)=>v&&v===p?v:old||"";
   if(next.kind==="area"){
    const icons=next.icons.map((o,i)=>({...o,name:vote(o.name,prev.icons[i].name,stable?.icons[i].name)}));
-   return stable={...next,icons};
+   return stable={...next,icons,hunter:vote(next.hunter,prev.hunter,stable?.hunter),ready:next.ready&&prev.ready};
   }
   if(next.map&&next.map===prev.map&&stable?.map&&stable.map!==next.map)stable=null;
   const picks=next.picks.map((v,i)=>{
@@ -271,7 +285,8 @@ function tracker(){
   });
   const map=vote(next.map,prev.map,stable?.map);
   const phase=vote(next.phase,prev.phase,stable?.phase)||"BAN・PICK";
-  return stable={...next,picks,bans,map,phase};
+  const locks=next.locks?.map((v,i)=>v&&prev.locks?.[i]&&next.picks[i]===prev.picks[i]);
+  return stable={...next,picks,bans,map,phase,locks};
  }
  accept.pause=()=>{last=null;};
  return accept;
@@ -326,7 +341,19 @@ function reader(catalog){
     const name=byName&&byFace&&byName!==byFace?"":byName||byFace;
     return {name,x:x-62*r,y:y-3*r,w:54*r,h:108*r};
    });
-   return {kind:"area",icons};
+   // Area selection puts the hunter on the left. The second line is the character,
+   // not the account name. Its baseline is relative to the survivor card stack.
+   const y=cards[0].y+354*r;
+   const hunter=readName(word(im,w*.105,y,254*r,30*r),dict?.[1]);
+   const ready=cards.every(box=>{
+    let green=0;
+    for(let j=80;j<119;j+=2)for(let i=211;i<258;i+=2){
+     const p=(Math.round(box.y+j*r)*w+Math.round(box.x+i*r))*4;
+     if(im.data[p+1]>100&&im.data[p+1]>im.data[p]*1.18&&im.data[p+1]>im.data[p+2]*1.15)green++;
+    }
+    return green>6;
+   });
+   return {kind:"area",icons,hunter,ready};
   }
   if(!dict&&catalog)dict=fonts(catalog);
   const refs=[],empty=[],conflicts={};
@@ -339,7 +366,7 @@ function reader(catalog){
      face.score=score;face.name=sample.name;
     }
    }
-   const text=readLabel(im,x,y,s,dict?.[role],ban);
+   const text=readLabel(im,x,y,s,dict?.[role],ban,role===1&&!ban);
    const decision=reconcile(face,text);
    if(decision===null)conflicts[ban?"b"+role+"-"+index:"p"+index]={face:face.name,text:text.name};
    const label=decision||"";
@@ -351,12 +378,13 @@ function reader(catalog){
   const picks=b.picks.map((box,j)=>read(box,Number(j===4),false,j));
   const bans=b.bans.map((xs,j)=>xs.map((box,k)=>read(box,j,true,k)));
   const map=readName(word(im,w*.5,t+122*r,w*.42,36*r),dict?.[2]);
-  const phase=stageName(im,b,picks,bans);
-  return {kind:"draft",picks,bans,phase,map,refs,empty,conflicts};
+  const locks=[];
+  const phase=stageName(im,b,picks,bans,locks);
+  return {kind:"draft",picks,bans,phase,map,refs,empty,conflicts,locks};
  }
  return scan;
 }
-function stageName(im,b,picks,bans){
+function stageName(im,b,picks,bans,locks){
  const checks=b.picks.map(({x,y,s})=>{
   let yellow=0,cyan=0;
   for(let j=.77;j<.97;j+=.012)for(let i=.75;i<.98;i+=.012){
@@ -367,6 +395,7 @@ function stageName(im,b,picks,bans){
   }
   return yellow>18?"lock":cyan>6?"talent":"";
  });
+ locks.push(...checks.map(x=>x==="lock"||x==="talent"));
  if(checks.every(x=>x==="lock"))return "天賦確定";
  if(checks[4]==="talent")return "ハンター天賦";
  if(checks.slice(0,4).every(x=>x==="talent"))return "サバイバー天賦";
@@ -427,5 +456,34 @@ function summary(im){
  }
 }
 function result(im){return detailGrid(im)||summary(im);}
-return {reader,result,tracker};
+function scene(im){
+ const {w,t,h}=active(im);
+ // Small white lettering and green indicators in the two objective rows.
+ let green=0,white=0;
+ for(let y=t+.012*h;y<t+.108*h;y+=2)for(let x=.36*w;x<.65*w;x+=2){
+  const p=(Math.floor(y)*w+Math.floor(x))*4,g=im.data[p+1];
+  if(g>95&&g>im.data[p]*1.23&&g>im.data[p+2]*1.3)green++;
+  if(Math.min(g,im.data[p],im.data[p+2])>175)white++;
+ }
+ if(green>8&&white>50)return "game";
+ // Thin bright radial fractures in the loading screen, outside the central emblem.
+ const rays=[[190,421,470,423],[187,317,470,383],[1480,608,1770,684],[470,803,692,639],[692,639,835,545]];
+ for(const r of [w/1915,h/935,h/964]){
+ const hits=rays.filter(([x,y,u,v])=>{
+  let lit=0;
+  for(let i=0;i<32;i++){
+   const a=w/2+(x+(u-x)*i/32-957.5)*r,b=t+(y+(v-y)*i/32)*r;
+   const dx=0,dy=14*r;
+   const bg=(gray(im,a+dx,b+dy)+gray(im,a-dx,b-dy))/2;
+   for(let j=-8;j<=8;j++){
+    if(gray(im,a+dx*j/10,b+dy*j/10)>bg+29){lit++;break;}
+   }
+  }
+  return lit>=19;
+ });
+ if(hits.length>=4)return "glass";
+ }
+ return "";
+}
+return {reader,result,summary,tracker,scene};
 })();

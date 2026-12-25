@@ -10,13 +10,21 @@ const Room=(()=>{
  const [view,edit]=ticket.split(".");
  let sharedLinks;
  const valid=key=>/^[a-f0-9]{64}$/.test(key||"");
- const wantsEdit=!params.has("view")&&(compact||params.has("admin")&&valid(edit));
+ const studio=params.get("view")==="cast"&&params.get("sync")==="1"&&compact;
+ const wantsEdit=studio||!params.has("view")&&(compact||params.has("admin")&&valid(edit));
  const key=compact?ticket:wantsEdit?edit:view;
  const suffix=ticket?"~"+ticket:"";
  const {url,publishableKey}=window.manorConfig;
  let timer,fetching=false,denied=false,editor=false,online=false;
  const label=()=>!shared?"":denied?"リンク無効":!online?"再接続中":editor?"共同管理中":"観戦中";
  function castLink(mode){
+  if(mode==="studio"){
+   if(!editor||!sharedLinks)return "";
+   const u=new URL(location.href);
+   u.search="?view=cast&sync=1";
+   u.hash="~"+sharedLinks[0];
+   return u.href;
+  }
   const code=sharedLinks?.[1] || (editor&&compact ? "" : view);
   if(!isShort(code)&&!valid(code))return "";
   const u=new URL(location.href);
@@ -75,7 +83,7 @@ const Room=(()=>{
  }
  function accept(out){
   if(denied)return;
-  if(out.status==="denied"||Broadcast.active&&out.editor){disconnected(true);return;}
+  if(out.status==="denied"||Broadcast.active&&!!out.editor!==studio){disconnected(true);return;}
   if(out.editor&&wantsEdit&&Array.isArray(out.links)&&out.links.length===2&&out.links.every(isShort))sharedLinks=out.links;
   const refresh=!online||!ready;
   online=true;

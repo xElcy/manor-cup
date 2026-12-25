@@ -42,7 +42,7 @@ const origin="https://cup.test/";
   await admin.click("[data-act=share]");
   const address=await admin.inputValue("#url2");
   assert.equal(address,origin+"?view=cast#~"+key);
-  assert.equal(await admin.getAttribute(".castLink","href"),address);
+  assert.equal(await admin.getAttribute(".castLink","href"),origin+"?view=cast&sync=1#~"+edit);
   await admin.close();
   const p=await open(address);
   const wait=async()=>p.waitForFunction(rev=>state.rev===rev,record.rev);
@@ -191,6 +191,25 @@ const origin="https://cup.test/";
    console.log(await p.evaluate(()=>Array.from(document.images).map(i=>i.naturalWidth)));
   }
   await p.evaluate(()=>document.exitFullscreen());
+  assert.equal(await p.innerText("#castAudio"),"音声を選ぶ");
+  await p.evaluate(()=>{
+   const ctx=new AudioContext(),destination=ctx.createMediaStreamDestination();
+   const osc=ctx.createOscillator(),gain=ctx.createGain();
+   gain.gain.value=.01;osc.connect(gain).connect(destination);osc.start();
+   navigator.mediaDevices.getDisplayMedia=async options=>{
+    window.audioOptions=options;
+    window.gameTrack=destination.stream.getAudioTracks()[0];
+    return destination.stream;
+   };
+  });
+  await p.click("#castAudio");
+  await p.waitForFunction(()=>document.querySelector("#castLevel").value>0);
+  assert.equal(await p.evaluate(()=>audioOptions.windowAudio),"window");
+  assert.equal(await p.innerText("#castAudio"),"音声をオフ");
+  await p.click("#castAudio");await p.waitForFunction(()=>document.querySelector("#castLevel").value===0);
+  await p.click("#castAudio");await p.waitForFunction(()=>document.querySelector("#castLevel").value>0);
+  assert(await p.evaluate(()=>document.querySelector("video").srcObject===trackStream));
+  console.log("Independent audio track, meter, pause and resume OK");
   await p.click("#castOBS");
   const obsUrl=await p.evaluate(()=>navigator.clipboard.readText());
   assert.equal(obsUrl,origin+"?view=overlay#~"+key);
@@ -212,11 +231,63 @@ const origin="https://cup.test/";
   assert.equal(await p.locator(".taken").count(),0);
   assert.match(await p.innerText(".cset span"),/後半/);
   await p.keyboard.press("1");await p.click("#castStop");assert(await p.evaluate(()=>!trackStream.active));
+  assert.equal(await p.evaluate(()=>gameTrack.readyState),"ended");
   match.sets[1].halves[1]=0;
   await update();assert.equal(await p.innerText(".onResultTeam.club0 strong:first-child"),"WIN");await p.bringToFront();await p.click("#castFull");await p.waitForFunction(()=>document.fullscreenElement);await snap("finish");
   const bad=await open(origin+"?view=cast#~"+edit);
   await bad.getByText("配信リンクが無効",{exact:false}).waitFor();
   assert.equal(await bad.locator("#production").count(),0);
+  const unauthorized=await open(origin+"?view=cast&sync=1#~"+key);
+  await unauthorized.getByText("配信リンクが無効",{exact:false}).waitFor();
+  // Replay stable observations through the actual video timer without publishing game images.
+  const studio=await open(origin+"?view=cast&sync=1#~"+edit);
+  await studio.waitForSelector("#scanOpen");
+  const testMatch=structuredClone(match);
+  testMatch.sets=Array.from({length:3},()=>Score.emptySet());
+  testMatch.rules.mapBan=false;
+  Draft.configure(testMatch,0,0,1);
+  record.matches.push(testMatch);record.rev++;
+  await studio.waitForFunction(r=>state.rev===r,record.rev);
+  let writes=0;
+  await studio.route("**/rest/v1/rpc/manor_sync",async route=>{
+   const req=route.request();
+   if(req.method()!=="POST"||!req.postDataJSON().proposed)return route.fallback();
+   const {access_key,seen,proposed}=req.postDataJSON();
+   assert.equal(access_key,edit);assert.equal(seen,record.rev);
+   assert(!JSON.stringify(proposed).includes("data:image"));
+   writes++;Object.assign(record,proposed);
+   return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{status:"ok",rev:record.rev}});
+  });
+  await studio.evaluate(()=>{
+   const c=document.createElement("canvas");c.width=320;c.height=180;
+   c.getContext("2d").fillRect(0,0,320,180);
+   setInterval(()=>c.getContext("2d").fillRect(0,0,320,180),140);
+   navigator.mediaDevices.getDisplayMedia=async()=>c.captureStream(5);
+   const picks=["気象学者","幸運児","一等航海士","呪術師","心の獣"];
+   window.phase="pick";
+   Vision.reader=()=>()=>phase==="area"?{kind:"area",icons:picks.slice(0,4).map(name=>({name,x:5,y:5,w:40,h:80})),hunter:picks[4]}:
+    ["pick","lock"].includes(phase)?{kind:"draft",map:"罪の森",picks:[...picks.slice(0,4),""],empty:[],locks:[true,true,true,true,false],
+     bans:[["野人","骨董商","弓使い","航空エンジニア"],[]],phase:phase==="pick"?"サバイバー天賦":"天賦確定"}:null;
+   Vision.scene=()=>phase;
+   Vision.summary=()=>phase==="result"?{kind:"summary",rows:[["",""],["脱出"],["行方不明"],["脱出"],["行方不明"]]}:null;
+  });
+  await studio.click("#castCenter");await studio.click("#scanOpen");await studio.check("#syncScan");await studio.click("#analysisClose");
+  const advance=async (phase,selector)=>{
+   await studio.evaluate(v=>window.phase=v,phase);
+   await studio.waitForSelector(selector);
+  };
+  await advance("pick",'.onStrip .onFour .onLabel:has-text("気象学者")');
+  await advance("lock",".onLineup");
+  await advance("area",".onLineup .talentIcon");
+  assert.equal(await studio.innerText(".onHunter .onLabel"),"心の獣");
+  await advance("glass",".onScore");
+  await advance("result",".onResults");
+  await studio.waitForFunction(()=>state.matches.at(-1).sets[0].halves[0]===2);
+  await studio.waitForTimeout(1900);
+  assert.deepEqual(record.matches.at(-1).sets[0].halves,[2,-1]);
+  assert.equal(record.matches.at(-1).sets[0].draft.at(-1),"心の獣");
+  assert.equal(writes,3);
+  console.log("Studio sync, lineup, area hunter, glass and single score OK");
   assert.deepEqual(errors,[]);console.log("viewer-only, capture, fullscreen, updates, swap, stop, victory OK");
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

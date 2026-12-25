@@ -1,9 +1,93 @@
 "use strict";
-// Private to this tab. Recognition never writes to Room or the match record.
+// Captures stay local. Only the admin studio can submit recognized decisions.
 const Analysis=(()=>{
  let video,draw,scan,frame,context,screen,auto=false,timer,misses=0,previous="",track=Vision.tracker();
  let draft,areaPicks=[],images=new Map(),scene=0,phase="",overrides={},history=[],message="",generation=0;
  const reports=[];
+ let sharing=false,areaHunter="",introAt=0,gameVotes=0,armed=false,freeze=false;
+ let outcome="",votes=0,heldResult=false,holdUntil=0,notice="",snapshot="",writePending=false;
+ const studio=()=>admin&&Broadcast.active;
+ function status(text){
+  notice=text;
+  if($("#readSync"))$("#readSync").textContent=text;
+  const btn=$("#scanOpen");
+  if(btn&&sharing){btn.title=text;btn.textContent=text.includes("確認")?"同期・要確認":"自動同期中";}
+ }
+ function evidence(force=false){
+  const inArea=areaPicks.length>0,seen=draft?.picks||[];
+  // In the split order, the following ban is also evidence that the previous picks are locked.
+  const round=frame.m?.bp?Draft.round(frame.m.rules||Draft.base(),frame.i,frame.m.bo):null;
+  const split=round&&/^ssh*SSsSsSH$/.test(Draft.order(round));
+  const settled=split?(draft?.bans[0]?.[3]?3:draft?.bans[0]?.[2]?2:0):0;
+  const picks=labels.map((_,i)=>{
+   const manual=overrides["p"+i];
+   if(manual)return manual;
+   if(i===4&&areaHunter)return areaHunter;
+   if(!force&&!inArea&&i>=settled&&!draft?.locks?.[i])return "";
+   return seen[i]||"";
+  });
+  if(inArea){
+   const remaining=areaPicks.filter(name=>name&&!picks.includes(name));
+   for(let j=0;j<4;j++)if(!picks[j])picks[j]=remaining.shift()||"";
+  }
+  const bans=[0,1].map(j=>Array.from({length:frame.round[j?"hunter":"survivor"]??draft?.bans[j].length??0},
+    (_,k)=>overrides["b"+j+"-"+k]||draft?.bans[j][k]||""));
+  return {map:overrides.map||draft?.map||"",picks,bans};
+ }
+ async function publish(escapes=null,force=false){
+  if(!studio()||(!sharing&&!force)||writePending||busy)return;
+  if(!frame?.m||frame.done||frame.judge)return status("要確認　管理画面で対戦を開始してください");
+  if(!Room.online)return status("要確認　再接続待ち");
+  if(freeze&&!force)return status("要確認　管理画面で取り消しがありました。解析画面で再開できます");
+  const reading=evidence(force);
+  const {m,i,k}=frame,id=context;
+  const key=JSON.stringify([id,reading,escapes,m.sets[i]?.draft,m.sets[i]?.sidePlan]);
+  if(!force&&key===snapshot)return;
+  try{
+   const copy=structuredClone(m);
+   const result=CastSync.plan(copy,i,k,reading,escapes);
+   if(result.changed){
+    writePending=true;
+    formBase=state;
+    await commit(d=>{d.matches[d.matches.length-1]=copy;},"");
+   }
+   if(id!==context&&!result.scored)return;
+   snapshot=key;
+   if(result.scored)status(sides[k]+"　"+escapes+"人脱出を登録しました");
+   else status(result.reason?(result.reason.includes("待ち")?"同期中　":"要確認　")+result.reason:"管理・観戦画面に同期済み");
+  }catch(err){status("要確認　"+err.message);}
+  finally{writePending=false;}
+ }
+ function switchTo(next,label){
+  if(scene===next)return;
+  scene=next;phase=label;
+  if(next===3)introAt=Date.now();
+  draw();
+ }
+ function remember(data,canvas){
+  const preview=document.createElement("canvas");preview.width=960;preview.height=Math.round(960*canvas.height/canvas.width);
+  preview.getContext("2d").drawImage(canvas,0,0,preview.width,preview.height);
+  reports.push({...data,preview,id:context});
+ }
+ function finishFrame(pixels,canvas,live,wide){
+  let data=Vision.summary(pixels);
+  if(wide&&(!data||CastSync.count(data.rows)===null))data=Vision.summary(wide.pixels);
+  const count=data?CastSync.count(data.rows):null;
+  if(count===null){outcome="";votes=0;return false;}
+  const key=data.rows.slice(1).map(row=>row[0]).join("/");
+  votes=key===outcome?votes+1:1;outcome=key;
+  if(live&&votes<3)return true;
+  if(heldResult&&!armed)return true;
+  if(!heldResult){
+   remember(data,canvas);heldResult=true;
+   if(frame.m)holdUntil=Date.now()+8500;
+   message=count+"人脱出　試合後分析で確認できます";
+   draw();
+  }
+  if(live&&armed)publish(count);
+  else if(sharing&&!armed)status("要確認　試合映像の確認前です。試合後分析から登録できます");
+  return true;
+ }
  let groups=[[],[]],group=0;
  const labels=["サバイバー 1","サバイバー 2","サバイバー 3","サバイバー 4","ハンター"];
  const heads=[
@@ -11,20 +95,24 @@ const Analysis=(()=>{
   ["解読進捗 (%)","板命中回数","援助回数","治療回数","牽制 (秒)"]
  ];
  function reset(){
+  areaHunter="";introAt=0;gameVotes=0;armed=false;freeze=false;snapshot="";outcome="";votes=0;
   draft=null;areaPicks=[];images.clear();scene=0;overrides={};history=[];phase="";
   misses=0;previous="";track=Vision.tracker();generation++;
  }
  function decorate(f,id){
   if(context!==id){
-   if(context?.split("/")[0]!==id.split("/")[0]){groups=[[],[]];group=0;}
+   if(context?.split("/")[0]!==id.split("/")[0]){groups=[[],[]];group=0;holdUntil=0;heldResult=false;}
    reset();context=id;frame=f;
    if(screen?.open&&$("#localPrior"))priorControls();
   }
+  if(sharing&&frame?.m?.bp&&f.m?.bp&&
+   (frame.m.sets[f.i]?.draft?.length||0)>(f.m.sets[f.i]?.draft?.length||0))freeze=true;
   frame=f;
+  if(holdUntil>Date.now()&&f.rows.some(r=>r.halves.some(Boolean)))return {...f,scene:4};
   const localPrior=f.m?.bp?[]:groups[group];
-  if(!draft&&!areaPicks.length&&!Object.keys(overrides).length&&!localPrior.length)return f;
+  if(!scene&&!draft&&!areaPicks.length&&!Object.keys(overrides).length&&!localPrior.length)return f;
   // Area order can change after picks. Only fill unresolved slots with unassigned names.
-  const picks=labels.map((_,i)=>overrides["p"+i]??(f.players[i]?.char||draft?.picks[i]||""));
+  const picks=labels.map((_,i)=>overrides["p"+i]??(f.players[i]?.char||(i===4&&areaHunter)||draft?.picks[i]||""));
   const remaining=areaPicks.filter(name=>name&&!picks.includes(name));
   const map=overrides.map||f.map||draft?.map||"";
   const players=labels.map((_,i)=>{
@@ -57,32 +145,58 @@ const Analysis=(()=>{
   ctx.drawImage(src,0,0,c.width,c.height);
   return {canvas:c,pixels:ctx.getImageData(0,0,c.width,c.height)};
  }
+ function wideCopy(canvas){
+  // Some capture tools stretch the wide spectator feed to fill a 16:9 window.
+  if(Math.abs(canvas.width/canvas.height-16/9)>.045)return;
+  const c=document.createElement("canvas");c.width=canvas.width;c.height=Math.round(c.width*935/1918);
+  const ctx=c.getContext("2d",{willReadFrequently:true});
+  ctx.drawImage(canvas,0,0,c.width,c.height);
+  return {canvas:c,pixels:ctx.getImageData(0,0,c.width,c.height)};
+ }
  function inspect(src,live=false){
-  const {canvas,pixels}=capture(src);
+  let {canvas,pixels}=capture(src);
   scan??=Vision.reader(Catalog);
   let res=scan(pixels,draft?.refs,!live);
+  const wide=!res&&wideCopy(canvas);
+  if(wide){
+   res=scan(wide.pixels,draft?.refs,false);
+   if(res)({canvas,pixels}=wide);
+  }
+  if(holdUntil&&Date.now()>=holdUntil){holdUntil=0;draw();}
   if(!res){
    if(live)track.pause();
-   if(live&&++misses>=3&&scene===2&&(phase==="エリア選択"||draft?.picks.every(Boolean))){
-    scene=1;phase="試合中";draw();
+   misses++;
+   if(finishFrame(pixels,canvas,live,wide))return true;
+   const cue=Vision.scene(pixels)||(wide&&Vision.scene(wide.pixels));
+   gameVotes=cue==="game"?gameVotes+1:0;
+   if(cue==="glass"||gameVotes>=(live?2:1)){
+    armed=true;holdUntil=0;heldResult=false;
+    switchTo(1,"試合中");
+   }else if(scene===2&&misses>=2&&(areaPicks.length||draft?.locks?.every(Boolean)||phase==="ハンター天賦")){
+    switchTo(3,"編成紹介");
+   }else if(scene===3&&Date.now()-introAt>30000){
+    switchTo(1,"試合中");
    }
-   message=live?(scene===1?"試合表示中":"BAN・PICK／エリア選択の映像を待っています"):"枠を検出できません。上下左右が切れていない画像を選んでください。";
-   return false;
+   if(live&&armed&&!heldResult)publish();
+   message=scene===1?"試合表示中":scene===3?"編成紹介":"BAN・PICK／エリア選択の映像を待っています";
+   return scene===1||scene===3;
   }
-  misses=0;
+  misses=0;gameVotes=0;outcome="";votes=0;
   if(live){
    res=track(res);
    if(!res){message="候補を照合中…";return false;}
   }
-  const key=JSON.stringify([res.kind,res.picks,res.bans,res.map,res.phase,res.conflicts,res.icons?.map(o=>o.name)]);
+  if(res.kind==="draft"&&(areaPicks.length||scene===1||heldResult))reset();
+  armed=true;holdUntil=0;heldResult=false;
+  const key=JSON.stringify([res.kind,res.ready,res.hunter,res.locks,res.picks,res.bans,res.map,res.phase,res.conflicts,res.icons?.map(o=>o.name)]);
   const waiting=res.kind==="draft"?res.picks.flatMap((name,j)=>!name&&!res.empty[j]?[j===4?"H":"S"+(j+1)]:[]):[];
   for(const key of Object.keys(res.conflicts||{})){
    if(key.startsWith("b")&&!overrides[key])waiting.push((key[1]==="0"?"サバイバー":"ハンター")+"BAN "+(+key.slice(3)+1));
   }
   const status=waiting.length?"　要確認　"+waiting.join("・"):"　解析中";
-  if(live&&previous===key&&scene===2){message=phase+status;return true;}
+  if(live&&previous===key){if(scene===3)introAt=Date.now();message=phase+status;publish();return true;}
   if(res.kind==="draft"){
-   if(areaPicks.length||scene===1)reset();
+   areaHunter="";
    const changes=[];
    for(const [j,row] of res.bans.entries())row.forEach((v,k)=>{
     if(v&&v!==draft?.bans[j]?.[k])changes.push("BAN "+v);
@@ -92,14 +206,21 @@ const Analysis=(()=>{
    draft=res;phase=res.phase;
   }else{
    areaPicks=res.icons.map(o=>o.name);
+   if(res.hunter)areaHunter=res.hunter;
    res.icons.forEach(box=>{
     if(box.name&&areaPicks.filter(x=>x===box.name).length===1)images.set(box.name,crop(canvas,box));
    });
    phase="エリア選択";
   }
-  previous=key;scene=2;
+  previous=key;
+  if(res.phase==="天賦確定"||res.kind==="area"||scene===3&&res.phase==="ハンター天賦"){
+   introAt=Date.now();
+   scene=3;phase="編成紹介";
+  }else scene=2;
   message=phase+(live?status:"　配信画面に反映しました。");
-  draw();return true;
+  draw();
+  if(live)publish();
+  return true;
  }
  function refresh(){
   if(!screen?.open)return;
@@ -109,6 +230,7 @@ const Analysis=(()=>{
   }
  }
  function enable(flag){
+  if(!flag)sharing=false;
   auto=flag;clearInterval(timer);previous="";track=Vision.tracker();
   $("#scanOpen").textContent=flag?"自動解析中":"映像解析";
   $("#scanOpen").classList.toggle("reading",flag);
@@ -122,11 +244,11 @@ const Analysis=(()=>{
    const before=previous,was=message;
    try{inspect(video,true);}catch{message="映像を読み取れませんでした。";}
    if(before!==previous||was!==message||misses===3||(!misses&&$("#scanOpen").textContent==="映像待ち")){
-    $("#scanOpen").textContent=misses>=3&&scene!==1?"映像待ち":message.includes("要確認")?"解析・要確認":"自動解析中";
-    $("#scanOpen").title=message;
+    $("#scanOpen").textContent=sharing?(notice.includes("確認")?"同期・要確認":"自動同期中"):misses>=3&&scene!==1&&scene!==3?"映像待ち":message.includes("要確認")?"解析・要確認":"自動解析中";
+    $("#scanOpen").title=sharing?notice:message;
     refresh();
    }
-  },1100);
+  },550);
  }
  function dialog(title,body){
   screen=document.createElement("dialog");screen.className="analysisPanel";
@@ -191,7 +313,7 @@ const Analysis=(()=>{
   if(f.bans.some(a=>a.includes("")))need.push("空きBAN枠");
   panel.innerHTML='<p class="readSummary">'+(need.length?"未確定　"+need.join(" ／ "):"マップ・編成・BAN枠を確認してください")+'</p>'+
    '<div class="readLine"><b>マップ</b><div>'+choice("map",Catalog.map,draft?.map,frame.map)+'</div></div>'+
-   labels.map((name,i)=>'<div class="readLine"><b>'+name+'</b><div>'+choice("p"+i,role(i===4),draft?.picks[i]||(overrides["p"+i]?"":f.players[i].char),frame.players[i]?.char)+'</div><div class="iconField">'+
+   labels.map((name,i)=>'<div class="readLine"><b>'+name+'</b><div>'+choice("p"+i,role(i===4),(i===4&&areaHunter)||draft?.picks[i]||(overrides["p"+i]?"":f.players[i].char),frame.players[i]?.char)+'</div><div class="iconField">'+
     badge({symbol:f.players[i].symbol})+'<input aria-label="'+name+'の人格" data-field="a'+i+'" value="'+esc(overrides["a"+i])+'" maxlength="18" placeholder="'+(f.players[i].symbol?'人格を上書き':'人格（任意）')+'"></div></div>').join("")+
    f.bans.map((row,j)=>'<div class="readBans"><b>'+(j?"ハンター":"サバイバー")+' BAN</b>'+row.map((v,k)=>'<div>'+choice("b"+j+"-"+k,role(j),draft?.bans[j][k],frame.bans[j][k])+'</div>').join("")+(row.length<10?'<button class="text" data-more="'+j+'">＋ 枠を追加</button>':"")+'</div>').join("")+
    (history.length?'<details '+(open?'open':'')+'><summary>読み取り順（同時に映ったものは同じ行）</summary><ol>'+history.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol></details>':"");
@@ -247,14 +369,29 @@ const Analysis=(()=>{
  }
  function settings(){
   dialog("BAN・PICK 映像解析",'<label class="scanToggle"><input type="checkbox" id="autoScan" '+(auto?"checked":"")+'> 観戦映像を自動で読む</label>'+
-   '<p>画面を選び、レイアウトを「自動」にすると、BAN・PICKから試合表示へ切り替わります。画像はファイル名順で読み取ります。別の試合を読む前にリセットしてください。</p>'+
+   (studio()?'<label class="scanToggle"><input id="syncScan" type="checkbox" '+(sharing?'checked':'')+'> 管理・観戦画面に自動登録</label>'+
+    '<p>最新の対戦が対象です。安定したBAN、確定したPICK、4人の脱出状況から計算した得点を共有します。結果登録後は次の前後半・セットへ進みます。解析を担当するPCだけでオンにしてください。</p><div class="readSummary" id="readSync" role="status"></div>':
+    '<p class="readSummary">閲覧専用です。大会に自動登録するには管理画面の「配信・同期」から開いてください。</p>')+
+   '<p>「自動」では天賦確定から編成を紹介し、エリア選択で人格を追加します。ガラスが割れる演出か試合画面を検出すると映像に戻ります。数字キーで 4 編成紹介 ／ 2 試合 ／ 1 自動。画像はファイル名順に読みます。</p>'+
    sourceControls(true)+'<p class="readMessage" id="readStatus" role="status"></p><details class="priorControls"><summary>グローバルBANの履歴</summary><div id="localPrior"></div></details><div id="adjust"></div>'+
-   '<p>チーム・陣営とマップBANは管理画面で設定します。大会記録に残す進行と結果も管理画面で確定してください。配信では自動解析より管理入力、管理入力よりこの画面での修正を優先します。</p>'+
-   '<p>人格はエリア選択でキャラと一致したアイコンを表示します。ハンターや映らない人格、選手名の表示は任意です。画像と修正はこのタブ内だけで扱います。</p>'+
+   '<p>チーム・陣営とマップBANは管理画面で設定します。マップPICKは認識できた場合のみ同期します。設定と異なるBANや未検出の枠は管理画面で補ってください。</p>'+
+   '<p>人格アイコンと画像は端末内だけで扱います。管理画面の確定分は上書きしません。</p>'+
+   (studio()?'<button id="sendDraft" class="gold">表示中のBAN・PICKを登録</button> ':"")+
    '<button id="clearScan" class="outline">読み取りと修正をリセット</button>');
   priorControls();
-  $("#autoScan").onchange=e=>{enable(e.target.checked);message=auto?"映像を待っています。":"自動解析を止めました。表示は維持します。";refresh();};
-  $("#clearScan").onclick=()=>{reset();draw();message="リセットしました。";refresh();};
+  if(studio()){
+   status(notice||"自動登録はオフです。オンにすると映像解析も開始します。");
+   $("#syncScan").onchange=e=>{
+    sharing=e.target.checked;freeze=false;snapshot="";
+    if(sharing){$("#autoScan").checked=true;enable(true);status("映像の確定待ち");}
+    else{status("自動登録はオフです");$("#scanOpen").textContent=auto?"自動解析中":"映像解析";}
+   };
+   $("#sendDraft").onclick=()=>{freeze=false;publish(null,true);};
+  }
+  $("#autoScan").onchange=e=>{enable(e.target.checked);
+   if(!auto&&studio()){$("#syncScan").checked=false;status("自動登録はオフです");}
+   message=auto?"映像を待っています。":"自動解析を止めました。表示は維持します。";refresh();};
+  $("#clearScan").onclick=()=>{reset();holdUntil=0;heldResult=false;draw();message="リセットしました。";refresh();};
   sources(src=>inspect(src),(n,m)=>{message=n+" / "+m+" 枚を認識　"+message;refresh();});
   refresh();
  }
@@ -264,11 +401,10 @@ const Analysis=(()=>{
    sourceControls(true)+'<p class="readMessage" role="status">勝敗の文字だけでは脱出人数を決められません。数値の出た画面を使ってください。</p>'+
    '<div id="reportBody"></div>');
   function read(src){
-   const {canvas,pixels}=capture(src),data=Vision.result(pixels);
+   const {canvas,pixels}=capture(src),wide=wideCopy(canvas);
+   const data=Vision.result(pixels)||(wide&&Vision.result(wide.pixels));
    if(!data)return false;
-   const preview=document.createElement("canvas");preview.width=960;preview.height=Math.round(960*canvas.height/canvas.width);
-   preview.getContext("2d").drawImage(canvas,0,0,preview.width,preview.height);
-   reports.push({...data,preview});
+   remember(data,canvas);
    return true;
   }
   sources(read,(n,m)=>{
@@ -292,7 +428,9 @@ const Analysis=(()=>{
    });
    body.innerHTML='<div class="analysisTools"><select id="pickReport" aria-label="分析する画像">'+reports.map((o,i)=>'<option value="'+i+'" '+(i===j?"selected":"")+'>'+pad(i+1)+'　'+(o.kind==="summary"?"試合結果":"詳細データ")+'</option>').join("")+'</select><button class="outline" id="exportStats">CSVを保存</button><button class="text" id="deleteStats">この記録を削除</button></div>'+
     '<div class="readSummary" id="reportMetrics"></div><div class="readTable">'+table+'</table></div>'+
-    '<p>空欄は要確認です。「-」は画面の横線を表し、0と区別します。表示順はこの画像内の順番です。大会スコアへの自動登録はありません。</p>'+
+    '<p>空欄は要確認です。「-」は画面の横線を表し、0と区別します。表示順はこの画像内の順番です。手動で読み込んだ画像は自動登録されません。</p>'+
+    (summary&&studio()&&frame.m&&!frame.done&&!frame.judge&&data.id===context?
+     '<button class="gold" id="registerScore">'+setName(frame.m,frame.i)+' '+sides[frame.k]+' の脱出人数を登録</button><p id="scoreMessage" role="status"></p>':"")+
     '<details><summary>元画像を確認する</summary></details>';
    body.querySelector("details").append(data.preview);
    function calculate(){
@@ -318,6 +456,15 @@ const Analysis=(()=>{
     const v=e.target.value;
     if(!summary||k!=="0")e.target.value=v==="-"?v:v.replace(/\D/g,"");
     rows[i][k]=e.target.value;calculate();
+   };
+   if($("#registerScore"))$("#registerScore").onclick=async e=>{
+    const btn=e.target,msg=$("#scoreMessage"),n=CastSync.count(rows);
+    if(n===null){msg.textContent="先に4人分の脱出状況を確認してください。";return;}
+    if(data.id!==context||frame.done||frame.judge){msg.textContent="試合が進んだため登録を中止しました。";return;}
+    btn.disabled=true;
+    await publish(n,true);
+    msg.textContent=notice;
+    btn.disabled=data.id!==context||frame.done||frame.judge;
    };
    $("#pickReport").onchange=e=>show(+e.target.value);
    $("#deleteStats").onclick=()=>{reports.splice(j,1);show(Math.min(j,reports.length-1));};

@@ -56,7 +56,7 @@ function render(){
  document.title = state.title+" | 荘園記録室";
  $("#nav").innerHTML = Object.entries(tabs).map(([k,v])=>`<a href="#${k}${esc(Room.suffix)}" ${page===k?'aria-current="page"':""}>${v}</a>`).join("");
  $("#actions").innerHTML = `<span class="roomNote">${esc(cloud?Room.label:"端末内のみ")}</span>`+
-  (cloud&&Room.castLink("cast")?`<a class="outline castLink" href="${esc(Room.castLink("cast"))}" target="_blank" rel="noopener noreferrer">${icon("eye",17)} 配信</a>`:"")+
+  (cloud&&Room.castLink("cast")?`<a class="outline castLink" href="${esc(Room.castLink("studio")||Room.castLink("cast"))}" target="_blank" rel="noopener noreferrer">${icon("eye",17)} ${admin?"配信・同期":"配信"}</a>`:"")+
   (!admin?'<span class="chip">観戦専用</span>':button("share",icon("share",16)+" 共有","outline")+
     button("settings",icon("gear",21),"plain",'aria-label="運営設定" title="運営設定"'));
  const hero = $("#hero");
@@ -95,7 +95,8 @@ function board(m) {
  <div class="total">${tag(0,r.total[0])} <small>合計得点</small> ${tag(1,r.total[1])}</div></div>
  ${side(1)}
  </section>${winner}
- ${m.bp && r.next>=0 ? draftBoard(m,r.next):""}
+  ${r.next>=0&&m.sets[r.next]?.readScore?`<div class="past">映像解析　${sides[m.sets[r.next].readScore.k]}・${Number(m.sets[r.next].readScore.escapes)}人脱出（仮集計）　${admin?"未確定の選択と結果を確認してください。":"運営の確認待ち"}</div>`:""}
+  ${m.bp && r.next>=0 ? draftBoard(m,r.next):""}
  ${heading("セット別結果",mainAction)}
  <div class="cards">${r.rows.map((row,i)=>{
   const s = m.sets[i] || Score.emptySet(), mapImage=Catalog.map.find(c=>c.name===s.map);
@@ -294,10 +295,11 @@ function detail(i){
  modal.dataset.detail=i;
 }
 function editSet(i){
- const m=current(), idx=selected??state.matches.length-1, s=m.sets[i]||Score.emptySet();
+ const m=current(), idx=selected??state.matches.length-1, s=structuredClone(m.sets[i]||Score.emptySet());
  const locked=m.bp && (i>Score.result(m).next && Score.result(m).next>=0 || !s.halves.some(n=>n>=0) && Draft.read(m,i).next);
  if(locked)return toast("先にBAN・PICKを完了してください。");
  const pending=m.bp && (s.halves[0]<0 || !!Draft.read(m,i).next);
+ if(s.readScore&&s.halves[s.readScore.k]===-1)s.halves[s.readScore.k]=s.readScore.escapes;
  const known=recordedPlayers();
  const halves = sides.map((side,k)=>{
  if(pending && k===1)return '<p>後半の結果は後半のBAN・PICKが終わると入力できます。</p>';
@@ -338,6 +340,7 @@ function editSet(i){
    return players.some(p=>p.name||p.char||p.out)||entry.banS||entry.banH||entry.time ? entry : null;
  });
  a.sets[i]={...s,first,map:normalizeMap(f.get("map").trim()),halves:counts,details};
+ delete a.sets[i].readScore;
  if(first!==s.first || String(counts)!==String(s.halves)){delete a.decision;delete a.reason;}
  const r=Score.result(a);
  if(!r.extra && a.sets.length>a.bo){
@@ -370,7 +373,8 @@ function share(){
  <p>参加者にはこちらを渡してください。全試合の進行と選手名・結果を自動更新します。</p>
  <a class="outline" href="${esc(Room.link(true))}" target="_blank" rel="noopener noreferrer">観戦画面を開く</a>
  <hr>
- ${field(2,"配信用リンク ・ ゲーム画面と合成",Room.castLink("cast"))}
+ ${Room.castLink("studio")?`<a class="gold" href="${esc(Room.castLink("studio"))}" target="_blank" rel="noopener noreferrer">配信・同期を開く（管理者専用）</a><p>管理権限を含みます。配信PCで「映像解析」を開くと、BAN・PICKと得点の自動登録を開始できます。参加者には送らないでください。</p>`:""}
+ ${field(2,"配信用リンク ・ 閲覧専用（自動登録なし）",Room.castLink("cast"))}
  <p>配信PCでこのリンクを開き、第五人格のウィンドウを選んでください。OBS用のURLも配信画面からコピーできます。</p>
  <a class="outline" href="${esc(Room.castLink("cast"))}" target="_blank" rel="noopener noreferrer">配信画面を開く</a>
  <hr>

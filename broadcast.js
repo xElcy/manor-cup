@@ -196,7 +196,77 @@ const Broadcast=(()=>{
   const host=stage.parentElement;
   stage.style.transform="translate(-50%,-50%) scale("+Math.min(host.clientWidth/1920,host.clientHeight/1080)+")";
  }
+ // Keep the video muted and play exactly one audio track, even if the source
+ // is reselected independently. Never route the level meter to the speakers.
+ const captureOptions={
+  video:{displaySurface:"window",frameRate:{ideal:60}},
+  audio:{suppressLocalAudioPlayback:true,echoCancellation:false,noiseSuppression:false,autoGainControl:false},
+  windowAudio:"window",selfBrowserSurface:"exclude",monitorTypeSurfaces:"exclude",systemAudio:"exclude"
+ };
+ let sound,levelTimer,meterContext;
+ function clearSound(){
+  clearInterval(levelTimer);
+  meterContext?.close().catch(()=>{});meterContext=null;
+  if(sound){
+   sound.pause();sound.srcObject.getTracks().forEach(t=>t.stop());sound.srcObject=null;sound=null;
+  }
+  if(!video)return;
+  $("#castLevel").hidden=true;$("#castLevel").value=0;
+  $("#castAudio").textContent="音声を選ぶ";
+  $("#changeAudio").hidden=true;
+ }
+ async function playSound(){
+  const player=sound;
+  try{
+   await player.play();
+   if(player!==sound)return;
+   $("#castAudio").textContent="音声をオフ";
+   meterContext?.resume().catch(()=>{});
+   report("音声オン　メーターが動くことを確認し、Discordでこのウィンドウを共有してください。");
+  }catch{
+   if(player!==sound)return;
+   $("#castAudio").textContent="音声をオン";
+   report("音声の自動再生が止まりました。「音声をオン」を押してください。");
+  }
+ }
+ function attachSound(track){
+  clearSound();
+  const player=sound=new Audio();
+  player.srcObject=new MediaStream([track]);
+  $("#changeAudio").hidden=false;
+  track.addEventListener("ended",()=>{
+   if(sound!==player)return;
+   clearSound();report("音声の共有が終了しました。「音声を選ぶ」で再接続できます。");
+  });
+  try{
+   meterContext=new AudioContext();
+   const analyser=meterContext.createAnalyser(),source=meterContext.createMediaStreamSource(player.srcObject);
+   analyser.fftSize=1024;source.connect(analyser);
+   const buf=new Float32Array(analyser.fftSize),meter=$("#castLevel");
+   meter.hidden=false;
+   levelTimer=setInterval(()=>{
+    analyser.getFloatTimeDomainData(buf);
+    let power=0;for(const sample of buf)power+=sample*sample;
+    meter.value=player.paused?0:Math.max(0,1+Math.log10(power/buf.length+1e-10)/6);
+   },100);
+  }catch{ /* Playback also works in browsers without a level meter. */ }
+  playSound();
+ }
+ async function selectSound(){
+  const current=stream;
+  if(!current)return;
+  report("ゲームのウィンドウかタブを選び、音声の共有をオンにしてください。映像は変わりません。");
+  try{
+   const selected=await navigator.mediaDevices.getDisplayMedia(captureOptions);
+   const audio=selected.getAudioTracks().find(t=>t.readyState==="live");
+   selected.getTracks().forEach(t=>{if(t!==audio||current!==stream)t.stop();});
+   if(current!==stream)return;
+   if(!audio)return report("音声を取得できません。共有ダイアログでゲームの音声共有が選べるか確認してください。");
+   attachSound(audio);
+  }catch{report("音声の選択を中止しました。映像はそのまま続きます。");}
+ }
  function stop(){
+  clearSound();
   const old=stream;stream=null;
   old?.getTracks().forEach(t=>t.stop());
   if(!video)return;
@@ -212,10 +282,7 @@ const Broadcast=(()=>{
   let incoming;
   $("#castStart").disabled=$("#castCenter").disabled=true;
   try{
-   incoming=await navigator.mediaDevices.getDisplayMedia({
-    video:{displaySurface:"window",frameRate:{ideal:60}},audio:true,
-    selfBrowserSurface:"exclude",monitorTypeSurfaces:"exclude",systemAudio:"exclude"
-   });
+   incoming=await navigator.mediaDevices.getDisplayMedia(captureOptions);
    const track=incoming.getVideoTracks()[0];
    if(!track||track.readyState==="ended"||!stage.isConnected){incoming.getTracks().forEach(t=>t.stop());return;}
    stop();
@@ -227,12 +294,13 @@ const Broadcast=(()=>{
    stage.classList.add("playing");
    $("#castStop").disabled=false;
    $("#castStart").textContent="映像を変更";
-   const audio=incoming.getAudioTracks()[0];
-   if(audio){
-    $("#castAudio").disabled=false;$("#castAudio").textContent="音声をオン";
-    audio.addEventListener("ended",()=>{if(stream===incoming){video.muted=true;$("#castAudio").disabled=true;$("#castAudio").textContent="音声なし";}});
+   $("#castAudio").disabled=false;
+   const audio=incoming.getAudioTracks().find(t=>t.readyState==="live");
+   if(audio)attachSound(audio);
+   else{
+    $("#castAudio").textContent="音声を選ぶ";
+    report("映像のみです。「音声を選ぶ」でゲームを選び、音声の共有をオンにしてください。");
    }
-   report("全画面にしてDiscordでこのウィンドウを共有してください。Escで操作に戻れます。");
   }catch(e){
    if(incoming&&stream===incoming)stop();
    report(e.name==="NotAllowedError"?"選択をキャンセルしたか、画面共有が許可されていません。":"映像を取得できません。ゲームをウィンドウ表示にして選び直してください。");
@@ -248,7 +316,9 @@ const Broadcast=(()=>{
   host.innerHTML=`${overlay?"":`<div class="castTools">
    <b>配信画面</b><select id="castScene" aria-label="配信レイアウト" title="全画面でも数字キー 1〜6 で切り替え">${layouts.map((name,j)=>`<option value="${j}">${j+1}　${name}</option>`).join("")}</select><button id="castStart" class="gold">画面を選ぶ</button><button id="castStop" class="outline" disabled>映像を停止</button>
    <button id="castAudio" class="outline" disabled>音声なし</button>
-   <button id="scanOpen" class="outline">映像解析</button>
+   <meter id="castLevel" min="0" max="1" value="0" style="width:58px" aria-label="ゲーム音量" title="ゲーム音量" hidden></meter>
+   <button id="changeAudio" class="text" hidden>音源変更</button>
+   <button id="scanOpen" class="outline">${admin?"映像解析・同期":"映像解析"}</button>
    <button id="statsOpen" class="outline">試合後分析</button>
    <button id="castFull" class="outline">全画面</button><span id="castInfo" role="status">第五人格の観戦ウィンドウを選択 → 全画面 → Discordでこのウィンドウを共有</span>
    <button id="castOBS" class="text">OBS用URLをコピー</button></div>`}
@@ -274,7 +344,12 @@ const Broadcast=(()=>{
   $("#castFull").onclick=full;
   video.ondblclick=full;
   $("#castStop").onclick=()=>{stop();report("映像を停止しました。");};
-  $("#castAudio").onclick=e=>{video.muted=!video.muted;e.currentTarget.textContent=video.muted?"音声をオン":"音声をオフ";report("音が二重になる場合は音声をオフにしてください。");};
+  $("#changeAudio").onclick=selectSound;
+  $("#castAudio").onclick=e=>{
+   if(!sound)return selectSound();
+   if(sound.paused)return playSound();
+   sound.pause();e.currentTarget.textContent="音声をオン";report("配信画面の音声はオフです。");
+  };
   $("#castOBS").onclick=async()=>{
    const url=Room.castLink("overlay");
    try{await navigator.clipboard.writeText(url);report("OBS用URLをコピーしました。1920×1080、映像は左144・上81、1632×918です。");}

@@ -23,16 +23,36 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
     return scan(ctx.getImageData(0,0,c.width,c.height))?.picks;
    }
    const drafts=[read(1918,"書記官"),read(1280,"「書記官」",true,30),read(1918,"キーガン"),read(1918,"書記官",false),read(1280,"未選択")];
+   // Enlarged player cards in the cropped spectator view, before hunter selection.
+   c.width=1880;c.height=929;
+   ctx.fillStyle="#142937";ctx.fillRect(0,0,c.width,c.height);
+   ctx.strokeStyle="#aabccc";ctx.lineWidth=3;ctx.textAlign="center";ctx.font="bold 30px Meiryo";
+   ["オフェンス","幻灯師","人形師","占い師","未選択"].forEach((name,i)=>{
+    const x=[25,245,460,680,1358][i];
+    ctx.strokeRect(x,644,190,190);
+    ctx.fillStyle="white";ctx.fillText(name,x+95,870);
+    if(i<4){ctx.fillStyle="#55ffff";ctx.fillRect(x+145,810,35,8);}
+   });
+   const enlarged=scan(ctx.getImageData(0,0,c.width,c.height));
+   const talent=[enlarged?.phase,enlarged?.empty[4],...enlarged?.picks||[]];
+   ctx.fillStyle="#101720";ctx.fillRect(0,0,c.width,c.height);
+   const cue=()=>Vision.scene(ctx.getImageData(0,0,c.width,c.height));
+   const signals=[cue()];
+   ctx.fillStyle="#475568";ctx.fillRect(730,80,430,130);
+   ctx.fillStyle="#86919a";ctx.font="20px Meiryo";ctx.fillText("脱出口付近では特殊な風の音が聞こえる",940,840);
+   signals.push(cue());
    c.width=1918;c.height=935;ctx.fillStyle="#152334";ctx.fillRect(0,0,c.width,c.height);
    ctx.lineWidth=3;ctx.strokeStyle="#dee";
    for(let j=0;j<4;j++){
     ctx.strokeRect(566+j*248,80,1,720);
     ctx.strokeRect(566,80+j*240,744,1);
    }
-   return {drafts,grid:scan(ctx.getImageData(0,0,c.width,c.height))?.kind};
+   return {drafts,talent,signals,grid:scan(ctx.getImageData(0,0,c.width,c.height))?.kind};
   });
   console.log(rows);
   rows.drafts.forEach((r,i)=>assert.deepEqual(r,["気象学者","幸運児","一等航海士","呪術師",i===4?"":"書記官"]));
   assert.equal(rows.grid,"area");
+  assert.deepEqual(rows.talent,["サバイバー天賦",true,"オフェンス","幻灯師","人形師","占い師",""]);
+  assert.deepEqual(rows.signals,["","loading"]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

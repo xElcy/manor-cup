@@ -120,14 +120,17 @@ function labelRow(im,{w,t,h},dict){
 }
 function boxes(im,frame,dict){
  const {w,t,r}=frame;
+ // The enlarged talent layout can put the first card just 1% from
+ // the left edge and scale portraits up to ~21% of the visible height.
  let sv=row(im,.03*w,.505*w,t+520*r,t+850*r,114,190,r,4);
+ if(!sv.length)sv=row(im,.004*w,.505*w,t+500*r,t+875*r,150,212,r,4);
  if(!sv.length)sv=labelRow(im,frame,dict)||[];
  if(!sv.length)return;
  const {y,s}=sv[0];
  let hu=row(im,.55*w,.93*w,y-6*r,y+s+6*r,s/r-5,s/r+5,r,0);
  // The right frame fades during talent selection. The name stays centred on the column.
  if(hu.length!==1||Math.abs(hu[0].x+s/2-w*.73)>.06*w)hu=[{x:w*.73-s/2,y,s,estimated:true}];
- const bans=[.5,.015].map(l=>row(im,l*w,(l+.485)*w,t+295*r,t+500*r,70,116,r));
+ const bans=[.5,.015].map(l=>row(im,l*w,(l+.485)*w,t+295*r,t+500*r,70,132,r));
  return {picks:[...sv,...hu],bans};
 }
 // Trim a patch of bright text and resample glyphs independently of source resolution.
@@ -533,6 +536,32 @@ function summary(im){
  }
 }
 function result(im){return detailGrid(im)||summary(im);}
+// If the spawn grid was missed, require the loading screen itself. Its
+// blue spotlight sits over a dark emblem and a centred line of hints.
+function loading(im,w,t,h){
+ function mean(left,right,top,bottom){
+  let sum=0,n=0;
+  for(let y=t+h*top;y<t+h*bottom;y+=4)for(let x=w*left;x<w*right;x+=4){
+   sum+=gray(im,x,y);n++;
+  }
+  return sum/n;
+ }
+ const light=mean(.4,.6,.1,.21);
+ if(light<46||light>145||mean(.38,.62,.34,.55)>light*.78)return false;
+ if([.1,.78].some(x=>mean(x,x+.12,.3,.65)>light*.56))return false;
+ if(mean(.22,.78,.69,.84)>light*.57||mean(.45,.55,.86,.94)>light*.72)return false;
+ // The hint is above the bottom edge. Reject player names, a black
+ // interruption, and corner overlays by requiring ink on both sides.
+ let rows=0;
+ for(let y=Math.round(t+.86*h);y<t+.943*h;y++){
+  let left=0,right=0;
+  for(let x=Math.round(.36*w);x<.64*w;x+=2){
+   if(gray(im,x,y)>73){if(x<w/2)left++;else right++;}
+  }
+  if(Math.min(left,right)>.003*w&&Math.max(left,right)<.058*w)rows++;
+ }
+ return rows>=h*.006&&rows<=h*.045;
+}
 function scene(im){
  const {w,t,h}=active(im);
  // Small white lettering and green indicators in the two objective rows.
@@ -560,7 +589,7 @@ function scene(im){
  });
  if(hits.length>=4)return "glass";
  }
- return "";
+ return loading(im,w,t,h)?"loading":"";
 }
 return {reader,result,summary,tracker,scene};
 })();

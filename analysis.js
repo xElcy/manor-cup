@@ -4,7 +4,7 @@ const Analysis=(()=>{
  let video,draw,scan,frame,context,screen,auto=false,timer,misses=0,previous="",track=Vision.tracker();
  let draft,areaPicks=[],images=new Map(),scene=0,phase="",overrides={},history=[],message="",generation=0;
  const reports=[];
- let sharing=false,areaHunter="",gameVotes=0,lobbyVotes=0,armed=false,freeze=false;
+ let sharing=false,areaHunter="",gameVotes=0,loadingVotes=0,lobbyVotes=0,armed=false,freeze=false;
  let outcome="",votes=0,heldResult=false,notice="",snapshot="",writePending=false;
  const studio=()=>admin&&Broadcast.active;
  function status(text){
@@ -100,7 +100,7 @@ const Analysis=(()=>{
  function reset(){
   areaHunter="";gameVotes=0;armed=false;freeze=false;snapshot="";outcome="";votes=0;
   draft=null;areaPicks=[];images.clear();scene=0;overrides={};history=[];phase="";
-  lobbyVotes=0;misses=0;previous="";track=Vision.tracker();generation++;
+  lobbyVotes=loadingVotes=0;misses=0;previous="";track=Vision.tracker();generation++;
  }
  function decorate(f,id){
   if(context!==id){
@@ -170,7 +170,7 @@ const Analysis=(()=>{
   }
   // The custom room is a display cue only. Never publish its portraits or map.
   if(res?.kind==="lobby"){
-   misses=gameVotes=votes=0;
+   misses=gameVotes=loadingVotes=votes=0;
    if(++lobbyVotes>=(live?2:1)&&scene!==8){
     track=Vision.tracker();previous="";armed=false;
     message="対戦ロビー　キャラ選択開始待ち";
@@ -182,24 +182,24 @@ const Analysis=(()=>{
   if(!res){
    if(live)track.pause();
    misses++;
-   if(finishFrame(pixels,canvas,live,wide))return true;
+   if(finishFrame(pixels,canvas,live,wide)){loadingVotes=gameVotes=0;return true;}
    if(scene===8&&misses>=2)switchTo(0,"");
    const cue=Vision.scene(pixels)||(wide&&Vision.scene(wide.pixels));
    gameVotes=cue==="game"?gameVotes+1:0;
+   loadingVotes=cue==="loading"?loadingVotes+1:0;
    if(cue==="glass"||gameVotes>=(live?2:1)){
     armed=true;heldResult=false;
     switchTo(1,"試合中");
-   }else if(scene===7&&misses>=(live?2:1)||
-    scene===2&&misses>=(live?5:1)&&(draft?.picks.filter(Boolean).length>=3||phase.includes("天賦")||phase==="ハンター PICK")){
-    // Missing characters must not block the loading screen, even if the
-    // area screen was too brief to recognise. Only glass or game ends it.
+   }else if((scene===7&&misses>=(live?2:1))||(scene===2&&loadingVotes>=(live?2:1))){
+    // Losing draft recognition is never evidence of a finished pick.
+    // A missed area scene needs a positive loading cue, even with 5 picks.
     switchTo(3,"編成紹介");
    }
    if(live&&armed&&!heldResult)publish();
    message=scene===1?"試合表示中":scene===3?"編成紹介":"BAN・PICK／エリア選択の映像を待っています";
    return scene===1||scene===3;
   }
-  misses=0;gameVotes=0;outcome="";votes=0;
+  misses=gameVotes=loadingVotes=0;outcome="";votes=0;
   if(live){
    res=track(res);
    if(!res){message="候補を照合中…";return false;}
@@ -212,7 +212,7 @@ const Analysis=(()=>{
    if(key.startsWith("b")&&!overrides[key]&&frame.bans[key[1]]?.[key.slice(3)]!==Draft.blankBan)waiting.push((key[1]==="0"?"サバイバー":"ハンター")+"BAN "+(+key.slice(3)+1));
   }
   const status=waiting.length?"　要確認　"+waiting.join("・"):"　解析中";
-  if(live&&previous===key&&(res.kind!=="area"||scene===7)){message=phase+status;publish();return true;}
+  if(live&&previous===key&&scene===(res.kind==="area"?7:2)){message=phase+status;publish();return true;}
   if(res.kind==="draft"){
    areaHunter="";
    const changes=[];
@@ -248,7 +248,7 @@ const Analysis=(()=>{
  function enable(flag){
   if(!flag)sharing=false;
   if(!flag&&scene===8)switchTo(0,"");
-  auto=flag;clearInterval(timer);previous="";track=Vision.tracker();
+  auto=flag;clearInterval(timer);previous="";loadingVotes=gameVotes=misses=0;track=Vision.tracker();
   $("#scanOpen").textContent=flag?"自動解析中":"映像解析";
   $("#scanOpen").classList.toggle("reading",flag);
   $("#scanOpen").title="";

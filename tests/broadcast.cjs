@@ -293,6 +293,12 @@ const origin="https://cup.test/";
   assert.equal(await studio.locator(".mapShow").count(),1);
   assert.equal(writes,0);
   await advance("pick",'.onStrip .onFour .onLabel:has-text("気象学者")');
+  // During survivor talents the hunter is still unselected. A long
+  // recognition gap used to skip ahead after five failed scans.
+  await studio.evaluate(()=>window.phase="unknown");
+  await studio.waitForTimeout(3850);
+  assert.equal(await studio.locator('#castStage[data-scene="2"] .onStrip').count(),1);
+  await advance("pick",'.onDesk strong:has-text("サバイバー天賦")');
   await advance("lock",'.onDesk strong:has-text("天賦確定")');
   await studio.waitForFunction(()=>state.matches.at(-1).sets[0].details?.[0]?.players[3].char==="呪術師");
   record.matches.at(-1).sets[0].details[0].players[4].name="海";
@@ -327,6 +333,9 @@ const origin="https://cup.test/";
   assert.equal(await studio.locator(".fxLate").count(),0);
   await advance("glass",".onScore");
   // Losing the area frame entirely must not strand a partially read draft.
+  await advance("pick",".onStrip");
+  await advance("loading",".onLineup");
+  // If the same five slots reappear, the cached draft must be restored.
   await advance("pick",".onStrip");
   await advance("loading",".onLineup");
   await advance("game",".onScore");

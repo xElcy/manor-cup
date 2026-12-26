@@ -93,6 +93,15 @@ const Analysis=(()=>{
  }
  let groups=[[],[]],group=0;
  const labels=["サバイバー 1","サバイバー 2","サバイバー 3","サバイバー 4","ハンター"];
+ const talents=[
+  {0:"フライホイール効果",3:"中治り",6:"危機一髪",9:"膝蓋腱反射"},
+  {0:"閉鎖空間",3:"裏向きカード",6:"引き留める",9:"傲慢"}
+ ];
+ const directions={0:"↑",3:"→",6:"↓",9:"←"};
+ function talentKeys(value){
+  const keys=(value||"").normalize("NFKC").replace(/12/g,"0").replace(/[\s・,、/＋+]/g,"");
+  return /^[0369]{1,2}$/.test(keys)?[...new Set(keys)]:[];
+ }
  const heads=[
   ["残り暗号機数","板の破壊数","命中回数","恐怖の一撃回数","ダウン回数"],
   ["解読進捗 (%)","板命中回数","援助回数","治療回数","牽制 (秒)"]
@@ -133,14 +142,33 @@ const Analysis=(()=>{
   const confirmed=scene===2?evidence().picks:[];
   return {...f,map,players,bans,confirmed,localPrior,phase:phase||f.phase,last:phase?"":f.last,n:phase?null:f.n,scene};
  }
- function badge(p){
-  if(p?.persona)return '<span class="talentText">'+esc(p.persona)+'</span>';
-  return typeof p?.symbol==="string"&&/^data:image\/png;base64,[a-zA-Z0-9+/=]+$/.test(p.symbol)?'<span class="talentIcon" role="img" aria-label="エリア選択の人格" style="background-image:url('+p.symbol+')"></span>':"";
+ function badge(p,slot,lineup=false){
+  const icon=typeof p?.symbol==="string"&&/^data:image\/png;base64,[a-zA-Z0-9+/=]+$/.test(p.symbol)?
+   '<span class="talentIcon" role="img" aria-label="エリア選択の人格" style="background-image:url('+p.symbol+')"></span>':"";
+  const text=p?.persona?.trim();
+  if(!lineup)return text?'<span class="talentText">'+esc(text)+'</span>':icon;
+  if(!p?.char&&!text&&!icon)return "";
+  const keys=talentKeys(text),names=talents[Number(slot===4)];
+  const content=keys.length?keys.map(k=>'<span class="talentName"><b>'+directions[k]+'</b>'+names[k]+'</span>').join(""):
+   text?'<span class="talentName">'+esc(text)+'</span>':icon||'<span class="talentUnknown">―</span>';
+  return '<div class="finalTalents"><strong>最終天賦</strong>'+content+'</div>';
  }
  function crop(canvas,box){
   const c=document.createElement("canvas");c.width=54;c.height=108;
-  c.getContext("2d").drawImage(canvas,box.x,box.y,box.w,box.h,0,0,54,108);
+  const ctx=c.getContext("2d");
+  ctx.drawImage(canvas,box.x,box.y,box.w,box.h,0,0,54,108);
+  const pixels=ctx.getImageData(0,0,54,108).data;
+  let ink=0;
+  for(let i=0;i<pixels.length;i+=4)if(Math.min(pixels[i],pixels[i+1],pixels[i+2])>115)ink++;
+  if(ink<40||ink>54*108*.55)return "";
   return c.toDataURL();
+ }
+ function readTalents(canvas,icons){
+  for(const box of icons){
+   if(!box.name||images.has(box.name)||icons.filter(o=>o.name===box.name).length!==1)continue;
+   const symbol=crop(canvas,box);
+   if(symbol)images.set(box.name,symbol);
+  }
  }
  function capture(src){
   const w=src.videoWidth||src.width,h=src.videoHeight||src.height;
@@ -201,6 +229,9 @@ const Analysis=(()=>{
   }
   misses=gameVotes=loadingVotes=0;outcome="";votes=0;
   if(live){
+   // A brief spawn view can disappear before a second scan. Cache only
+   // local symbols here. The roster and sync still require two readings.
+   if(res.kind==="area"&&(scene===2||scene===7))readTalents(canvas,res.icons);
    res=track(res);
    if(!res){message="候補を照合中…";return false;}
   }
@@ -225,9 +256,7 @@ const Analysis=(()=>{
   }else{
    if(res.icons.length)areaPicks=res.icons.map(o=>o.name);
    if(res.hunter)areaHunter=res.hunter;
-   res.icons.forEach(box=>{
-    if(box.name&&areaPicks.filter(x=>x===box.name).length===1)images.set(box.name,crop(canvas,box));
-   });
+   readTalents(canvas,res.icons);
    phase="エリア選択";
   }
   previous=key;
@@ -323,6 +352,14 @@ const Analysis=(()=>{
     (saved&&detected&&saved!==detected?'<small>映像では '+esc(detected)+'</small>':"");
   }
   const role=j=>j?Catalog.hunter:Catalog.survivor;
+  function talentField(i){
+   const value=overrides["a"+i]||"",keys=talentKeys(value);
+   const buttons=Object.entries(talents[Number(i===4)]).map(([key,name])=>
+    '<button type="button" data-talent="'+key+'" aria-pressed="'+keys.includes(key)+'">'+directions[key]+' '+name+'</button>').join("");
+   return '<div class="talentField"><div class="iconField">'+badge({symbol:f.players[i].symbol})+
+    '<input aria-label="'+labels[i]+'の人格" data-field="a'+i+'" value="'+esc(value)+'" maxlength="18" placeholder="'+(f.players[i].symbol?'自動取得済み':'最終天賦（例 36）')+'">'+
+    '<button type="button" data-talent="">自動</button></div><div class="talentChoices">'+buttons+'</div></div>';
+  }
   const need=[];
   if(f.players.some((p,i)=>p.char&&f.players.slice(0,i).some(o=>o.char===p.char)))need.push("PICKの重複");
   if(f.players.some((p,i)=>p.char&&f.bans[+(i===4)].includes(p.char)))need.push("BANとPICKの重複");
@@ -332,17 +369,29 @@ const Analysis=(()=>{
   if(f.bans.some(a=>a.includes("")))need.push("空きBAN枠");
   panel.innerHTML='<p class="readSummary">'+(need.length?"未確定　"+need.join(" ／ "):"マップ・編成・BAN枠を確認してください")+'</p>'+
    '<div class="readLine"><b>マップ</b><div>'+choice("map",Catalog.map,draft?.map,frame.map)+'</div></div>'+
-   labels.map((name,i)=>'<div class="readLine"><b>'+name+'</b><div>'+choice("p"+i,role(i===4),(i===4&&areaHunter)||draft?.picks[i]||(overrides["p"+i]?"":f.players[i].char),frame.players[i]?.char)+'</div><div class="iconField">'+
-    badge({symbol:f.players[i].symbol})+'<input aria-label="'+name+'の人格" data-field="a'+i+'" value="'+esc(overrides["a"+i])+'" maxlength="18" placeholder="'+(f.players[i].symbol?'人格を上書き':'人格（任意）')+'"></div></div>').join("")+
+   '<p>最終天賦は各キャラ2つまで。3つ目を押すと古い選択と入れ替わります。「自動」で手入力を解除します。</p>'+
+   labels.map((name,i)=>'<div class="readLine talentRow"><b>'+name+'</b><div>'+choice("p"+i,role(i===4),(i===4&&areaHunter)||draft?.picks[i]||(overrides["p"+i]?"":f.players[i].char),frame.players[i]?.char)+'</div>'+talentField(i)+'</div>').join("")+
    f.bans.map((row,j)=>'<div class="readBans"><b>'+(j?"ハンター":"サバイバー")+' BAN</b>'+row.map((v,k)=>'<div>'+choice("b"+j+"-"+k,role(j),draft?.bans[j][k],frame.bans[j][k])+'</div>').join("")+(row.length<10?'<button class="text" data-more="'+j+'">＋ 枠を追加</button>':"")+'</div>').join("")+
    (history.length?'<details '+(open?'open':'')+'><summary>読み取り順（同時に映ったものは同じ行）</summary><ol>'+history.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol></details>':"");
   panel.oninput=e=>{
    const key=e.target.dataset.field;if(!key)return;
+   if(key.startsWith("a")){
+    const keys=talentKeys(e.target.value);
+    for(const b of e.target.closest(".talentField").querySelectorAll(".talentChoices button"))
+     b.setAttribute("aria-pressed",keys.includes(b.dataset.talent));
+   }
    if(e.target.value)overrides[key]=e.target.value;else delete overrides[key];
    draw();
   };
   panel.onchange=e=>{if(e.target.tagName==="SELECT")adjust();};
   panel.onclick=e=>{
+   const talent=e.target.dataset.talent;
+   if(talent!=null){
+    const input=e.target.closest(".talentField").querySelector("input"),keys=talentKeys(input.value);
+    input.value=!talent?"":(keys.includes(talent)?keys.filter(k=>k!==talent):[...keys,talent].slice(-2)).join("");
+    input.dispatchEvent(new Event("input",{bubbles:true}));
+    return;
+   }
    const j=e.target.dataset.more;
    if(j!=null){overrides["size"+j]=f.bans[j].length+1;adjust();draw();}
   };
@@ -394,7 +443,7 @@ const Analysis=(()=>{
    '<p>「自動」ではエリア選択を最後まで全画面で映し、ロード中に編成と人格を紹介します。試合後は結果から次戦予告に切り替わります。数字キーで 4 編成紹介 ／ 2 試合 ／ 1 自動。</p>'+
    sourceControls(true)+'<p class="readMessage" id="readStatus" role="status"></p><details class="priorControls"><summary>グローバルBANの履歴</summary><div id="localPrior"></div></details><div id="adjust"></div>'+
    '<p>チーム・陣営とマップBANは管理画面で設定します。マップPICKは認識できた場合のみ同期します。設定と異なるBANや未検出の枠は管理画面で補ってください。</p>'+
-   '<p>人格アイコンと画像は端末内だけで扱います。管理画面の確定分は上書きしません。</p>'+
+   '<p>エリア選択で見えたサバイバーの人格アイコンをキャラ別に表示します。ハンターと未取得分は上で選んでください。最終天賦と画像は配信中のこのタブ内だけで扱います。</p>'+
    (studio()?'<button id="sendDraft" class="gold">表示中のBAN・PICKを登録</button> ':"")+
    '<button id="clearScan" class="outline">読み取りと修正をリセット</button>');
   priorControls();

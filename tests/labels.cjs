@@ -57,11 +57,21 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
     ctx.strokeRect(566+j*248,80,1,720);
     ctx.strokeRect(566,80+j*240,744,1);
    }
-   return {drafts,talent,signals,grid:scan(ctx.getImageData(0,0,c.width,c.height))?.kind};
+   const grid=scan(ctx.getImageData(0,0,c.width,c.height))?.kind;
+   ctx.fillStyle="#152334";ctx.fillRect(0,0,c.width,c.height);
+   ctx.translate(-191.8,-93.5);ctx.scale(1.2,1.2);
+   for(let j=0;j<4;j++){
+    ctx.strokeRect(566+j*248,80,1,720);
+    ctx.strokeRect(1595,156+j*145,94,108);
+   }
+   const area=scan(ctx.getImageData(0,0,c.width,c.height));
+   return {drafts,talent,signals,grid,cards:area?.icons?.length,iconWidth:area?.icons?.[0]?.w};
   });
   console.log(rows);
   rows.drafts.forEach((r,i)=>assert.deepEqual(r,["気象学者","幸運児","一等航海士","呪術師",i===4?"":"書記官"]));
   assert.equal(rows.grid,"area");
+  assert.equal(rows.cards,4);
+  assert(Math.abs(rows.iconWidth-54*1.2)<1);
   assert.deepEqual(rows.talent,["サバイバー天賦",true,"オフェンス","幻灯師","人形師","占い師",""]);
   assert.deepEqual(rows.signals,["","loading","","loading"]);
  }finally{await browser.close();}

@@ -272,16 +272,26 @@ function reconcile(face,text,pick){
  return null; // Conflicting evidence: leave this slot for review.
 }
 function area(im,{w,t,r}){
- const grid=edges(im,w*.19,w*.81,t+90*r,t+780*r,true,r).filter(o=>o.v>.65).sort((a,b)=>a.i-b.i);
- if(grid.length!==4||grid.slice(1).some((o,i)=>Math.abs(o.i-grid[i].i-248*r)>30*r))return;
- const lines=edges(im,.7*w,.97*w,t+145*r,t+700*r,true,r).filter(o=>o.v>.46).sort((a,b)=>a.i-b.i);
- const left=lines.find(l=>lines.some(u=>Math.abs(u.i-l.i-94*r)<8*r));
- if(!left)return;
- const x=left.i;
- const tops=edges(im,x+8*r,x+83*r,t+100*r,t+730*r,false,r).filter(o=>o.v>.72);
- const top=tops.find(a=>[1,2,3].every(j=>tops.some(b=>Math.abs(b.i-a.i-145*j*r)<5*r)));
- if(!top)return;
- return Array.from({length:4},(_,i)=>({x:x+4*r,y:top.i+(5+145*i)*r,s:86*r}));
+ // Infer the scale from the grid, then verify the actual portrait spacing.
+ // The zoomed spectator layout can extend beyond the captured viewport.
+ const grid=edges(im,w*.18,w*.82,t+110*r,t+765*r,true,r).filter(o=>o.v>.52).sort((a,b)=>a.i-b.i);
+ if(grid.length<3)return;
+ const lines=edges(im,.69*w,.99*w,t+145*r,t+700*r,true,r).filter(o=>o.v>.4).sort((a,b)=>a.i-b.i);
+ for(const a of grid)for(const b of grid){
+  const step=b.i-a.i,scale=step/248;
+  if(scale<.8*r||scale>1.38*r||!grid.some(c=>Math.abs(c.i-b.i-step)<step*.055))continue;
+  for(const {i:x} of lines){
+   if(!lines.some(u=>Math.abs(u.i-x-94*scale)<9*scale))continue;
+   const tops=edges(im,x+8*scale,x+83*scale,t+22*r,t+810*r,false,r).filter(o=>o.v>.65).sort((a,b)=>a.i-b.i);
+   for(const first of tops){
+    const last=tops.find(l=>Math.abs(l.i-first.i-435*scale)<10*scale);
+    if(!last)continue;
+    const z=(last.i-first.i)/435;
+    if(![1,2].every(j=>tops.some(u=>Math.abs(u.i-first.i-145*j*z)<5*z)))continue;
+    return Array.from({length:4},(_,i)=>({x:x+4*z,y:first.i+(5+145*i)*z,s:86*z}));
+   }
+  }
+ }
 }
 // Even if names or the right-hand roster are obscured, the spawn grid is
 // enough to identify this scene. Require both axes to avoid draft frames.
@@ -413,23 +423,24 @@ function reader(catalog){
     if(found?.icons)for(const o of found.icons){o.x+=inner.x;o.y+=inner.y;}
     return found;
    }
-   const lib=[...previous,...samples];
+   const lib=[...previous,...samples],z=cards[0].s/86;
    const icons=cards.map(({x,y,s})=>{
     const v=norm(patch(im,x,y,s));
-    const text=word(im,x+194*r,y+45*r,196*r,32*r);
+    const text=word(im,x+194*z,y+45*z,196*z,32*z);
     const byName=readName(text,dict?.[0]),byFace=nearest(v,lib,.78);
     const name=byName&&byFace&&byName!==byFace?"":byName||byFace;
-    return {name,x:x-62*r,y:y-3*r,w:54*r,h:108*r};
+    return {name,x:x-62*z,y:y-3*z,w:54*z,h:108*z};
    });
    // Area selection puts the hunter on the left. The second line is the character,
    // not the account name. Its baseline is relative to the survivor card stack.
-   const y=cards[0].y+354*r;
-   const hunter=readName(word(im,w*.105,y,254*r,30*r),dict?.[1])||
-    readName(word(im,w*.105,y+4*r,310*r,34*r),dict?.[1]);
+   const y=cards[0].y+354*z;
+   const hunter=readName(word(im,w*.105,y,254*z,30*z),dict?.[1])||
+    readName(word(im,w-cards[0].x-120*z,y+4*z,310*z,34*z),dict?.[1]);
    const ready=cards.every(box=>{
     let green=0;
     for(let j=80;j<119;j+=2)for(let i=211;i<258;i+=2){
-     const p=(Math.round(box.y+j*r)*w+Math.round(box.x+i*r))*4;
+     if(box.x+i*z>=w)continue;
+     const p=(Math.round(box.y+j*z)*w+Math.round(box.x+i*z))*4;
      if(im.data[p+1]>100&&im.data[p+1]>im.data[p]*1.18&&im.data[p+1]>im.data[p+2]*1.15)green++;
     }
     return green>6;

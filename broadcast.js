@@ -181,7 +181,7 @@ const Broadcast=(()=>{
     (j===4?n.role==="hunter":n.role==="survivor"&&players.slice(0,4).filter(x=>x.char).length===j);
    return `<div class="onPlayer ${focus?"hot":""}">${art(name)}
     <em>${j===4?"HUNTER":"SURVIVOR "+pad(j+1)}</em>
-    ${Analysis.badge(p)}<div class="onLabel">${p?.name?`<small>${line(p.name,11)}</small>`:""}${line(name||(lineup?"未判定":"選択待ち"),12)}</div>
+    ${Analysis.badge(p,j,lineup)}<div class="onLabel">${p?.name?`<small>${line(p.name,11)}</small>`:""}${line(name||(lineup?"未判定":"選択待ち"),12)}</div>
    </div>`;
   }
   const group=`<div class="onFour club${side}">${[0,1,2,3].map(j=>portrait(players[j],j)).join("")}</div>`;

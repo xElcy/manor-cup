@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-240 -240 480 480" fill="none" stroke="#ffdfa3">
+  <defs>
+    <g id="point">
+      <path d="M-49-182Q-17-181 0-215Q17-181 49-182M-40-169L0-206 40-169" stroke-width="1"/>
+      <path d="M0-236L5-209 0-188-5-209Z" stroke-width="1.4"/>
+      <path d="M0-220L2-209 0-200-2-209Z" fill="#fff3c8"/>
+      <path d="M-13-198L0-161 13-198M0-160V-133" opacity=".62"/>
+      <path d="M-57-212l5 6-2 8-5-6Z" fill="#ffeabd"/>
+    </g>
+    <g id="arc">
+      <use href="#point"/><use href="#point" transform="rotate(30)"/><use href="#point" transform="rotate(60)"/>
+    </g>
+  </defs>
+  <circle r="211" stroke-dasharray="1.2 5.7" stroke-width="7"/>
+  <circle r="203" stroke-width="1.6"/><circle r="187"/><circle r="178" stroke-width="2"/>
+  <circle r="172" stroke-dasharray="2 7"/>
+  <use href="#arc"/><use href="#arc" transform="rotate(90)"/><use href="#arc" transform="rotate(180)"/><use href="#arc" transform="rotate(270)"/>
+</svg>

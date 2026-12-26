@@ -107,7 +107,7 @@ html[data-cast=overlay],html[data-cast=overlay] body{background:transparent;colo
  background:radial-gradient(ellipse at 50% 38%,#66879a,#273442 60%,#121826 80%);box-shadow:inset 0 0 0 4px #15192582}
 .cface{position:absolute;inset:1px 1px 32px;display:grid;place-items:center;overflow:hidden}
 .cface em{font:italic 36px Georgia;color:#f5dfb34f;border:1px solid #f5dfb345;width:73px;height:73px;display:grid;place-items:center;border-radius:50%}
-.cface img{width:100%;height:100%;object-fit:contain;position:absolute;filter:drop-shadow(1px 3px 3px #08080588)}
+.cface img{width:100%;height:100%;object-fit:contain;position:absolute}
 .cface img:not([hidden])+em{display:none}
 .cpick b,.cpick small{position:absolute;left:0;bottom:0;right:0;height:33px;line-height:32px;background:#0e1420e8;font-size:19px;border-top:1px solid #d3ad7659}
 .cpick b.small{font-size:13px}
@@ -184,7 +184,8 @@ html[data-cast=overlay],html[data-cast=overlay] body{background:transparent;colo
 .draftRail .cbans br{display:none}
 .draftRail .cbanlist{width:100%;min-height:0;display:grid;grid-auto-rows:minmax(0,1fr);gap:10px;justify-items:center}
 .draftRail .cban{width:100%;height:172px;max-height:100%;min-height:0;border:1px solid #ffffff6b;background:linear-gradient(120deg,#222734,#070912);overflow:hidden}
-.draftRail .cban img{height:calc(100% - 23px);filter:grayscale(.48) brightness(.98)}
+.draftRail .cban img{height:calc(100% - 23px);filter:grayscale(.6) brightness(1.12)}
+.draftRail .cban.taken{border-color:#b9996a;background:radial-gradient(ellipse at 50% 30%,#55515a,#141521 75%);box-shadow:inset 0 0 0 3px #0b0b13,inset 0 0 0 4px #f4d39b54}
 .draftRail .taken:before{bottom:25px;background:linear-gradient(to bottom right,transparent 48.6%,#ff756ded 49%,#ff756ded 51%,transparent 51.4%)}
 .draftRail .cban span{font-size:21px;line-height:29px;font-weight:800;white-space:nowrap}
 .draftRail .cban .longBan{font-size:16px}
@@ -219,13 +220,40 @@ html[data-cast=overlay],html[data-cast=overlay] body{background:transparent;colo
 .onFour{display:grid;grid-template-columns:repeat(4,1fr)}
 .onHunter,.onFour{min-height:0;position:relative;isolation:isolate;background:linear-gradient(125deg,var(--shadow),var(--accent) 140%);overflow:hidden}
 .onHunter:before,.onFour:before,.onResultTeam:before{content:"";position:absolute;inset:0;background:url("./art/7.jpg") center/cover;filter:grayscale(1);mix-blend-mode:overlay;opacity:.75;z-index:-1}
-.onPlayer{height:100%;min-height:0;position:relative;border-inline:1px solid #f1f2f794;overflow:hidden;display:grid;place-items:center}
-.onPlayer img{position:absolute;height:91%;width:100%;bottom:9%;object-fit:contain;object-position:bottom;filter:drop-shadow(4px 2px 6px #0007)}
+.onPlayer{height:100%;min-height:0;min-width:0;position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;
+ --gold-rule:linear-gradient(90deg,#926038,#fce3ac 17%,#ad713b 33%,#fff2c9 50%,#ad713b 67%,#fce3ac 83%,#926038);
+ --corner:90px;--inset:10px;--dial:86%;--drop:12px;--rim:2px;
+ background:radial-gradient(ellipse at 50% 37%,#ffefcd4d 2%,transparent 53%,#07061388 100%),
+  linear-gradient(0deg,#070613a8,transparent 47%,#06081766);box-shadow:inset 0 0 40px #05040e77}
+.onLineup .onHunter .onPlayer{--corner:154px;--inset:15px;--dial:89%;--drop:22px;--rim:3px}
+.onStrip .onPlayer{--corner:42px;--inset:5px;--dial:80%;--drop:6px}
+.onStrip .onHunter .onPlayer{--corner:64px;--dial:119%}
+.onPlayer:before{content:"";position:absolute;z-index:-1;height:var(--dial);aspect-ratio:1;top:41%;left:50%;transform:translate(-50%,-50%);
+ background:url("./art/rose-window.svg") center/contain no-repeat,radial-gradient(circle,#fff3cc99 2%,transparent 65%);
+ opacity:.52;mask-image:linear-gradient(black 12%,#000a 65%,transparent 94%)}
+.onPlayer:not(:has(img:not([hidden])))::before{opacity:.2}
+.portraitTrim{position:absolute;inset:0;pointer-events:none;z-index:1;border:1px solid #d9ac72;
+ background:var(--gold-rule) top/100% 3px no-repeat;outline:1px solid #f7ce8780;outline-offset:calc(-1 * var(--inset))}
+.portraitTrim:before,.portraitTrim:after{content:"";position:absolute;top:3px;width:var(--corner);height:var(--corner);background:url("./art/filigree.svg") center/contain no-repeat;filter:drop-shadow(0 2px 2px #120b10)}
+.portraitTrim:before{left:3px}.portraitTrim:after{right:3px;transform:scaleX(-1)}
+.onPlayer:has(.finalTalents,.talentIcon,.talentText) .portraitTrim:after{--corner:calc(var(--inset) * 3.5)}
+.onPlayer img{position:absolute;height:91%;width:100%;bottom:9%;object-fit:contain;object-position:bottom}
+/* The cast shadow follows the transparency of the actual portrait. Apply
+   light to the artwork alone, leaving the capture and team colours intact. */
+.cface{--drop:5px}
+.onLineup .onPlayer img{filter:brightness(1.19) contrast(1.05) saturate(1.06)
+ drop-shadow(calc(-1 * var(--rim)) 0 var(--rim) #fff2cbda)
+ drop-shadow(var(--drop) calc(var(--drop) * .55) 0 #050314b8)
+ drop-shadow(0 4px var(--drop) #03040dc7)}
+.onStrip .onPlayer img,.cface img{filter:brightness(1.26) saturate(1.1)
+ drop-shadow(-1px -1px 1px #fff3d9cf) drop-shadow(var(--drop) 3px 0 #030416bb) drop-shadow(0 3px 5px #06030ba3)}
 .onPlayer em{position:absolute;top:30%;left:0;width:100%;font:900 18px Arial;text-align:center;letter-spacing:.09em;color:#fffd}
 .onPlayer img:not([hidden])+em{display:none}
-.onLabel{position:absolute;inset:auto 0 0;background:#060911eb;text-align:center;padding:6px;font-size:21px;white-space:nowrap;border-top:3px solid var(--accent)}
+.onLabel{position:absolute;inset:auto 0 0;background:var(--gold-rule) top/100% 2px no-repeat,linear-gradient(90deg,#090b14,var(--shadow),#090b14);
+ text-align:center;padding:6px;font-size:21px;white-space:nowrap;box-shadow:0 -5px 14px #08061370}
+.onLabel>span{display:block;overflow:hidden;text-overflow:ellipsis}
 .onLabel small{display:block;font-size:14px;color:var(--tint)}
-.onStrip .onHunter .onLabel{background:var(--accent);text-shadow:0 1px 5px #000}
+.onStrip .onHunter .onLabel{background:var(--gold-rule) top/100% 2px no-repeat,linear-gradient(90deg,var(--shadow),var(--accent),var(--shadow));text-shadow:0 1px 5px #000}
 .onStrip .onPlayer.hot{border:4px solid #ffd797}
 .onDesk{position:relative;display:grid;justify-items:center;align-content:center;gap:10px;background:linear-gradient(135deg,#242833,#131318);text-shadow:0 2px 4px black}
 .onMap{overflow:hidden;text-align:center;display:grid;place-content:center;position:relative;gap:4px}
@@ -238,17 +266,29 @@ html[data-cast=overlay],html[data-cast=overlay] body{background:transparent;colo
 .onDesk strong{font-size:28px}.onDesk>small{color:#ffdf9e}
 #castBoard .onLineup{inset:0;height:100%;grid-template-columns:1fr 1fr;grid-template-rows:120px 1fr;border:none}
 .onLineup .onFour{grid-template-columns:repeat(2,1fr);grid-template-rows:1fr 1fr}
-.onLineup .onDuel{grid-column:1/3;display:grid;grid-template-columns:1fr 530px 1fr;z-index:1;border-bottom:2px solid #f9f6f0c9}
+.onLineup .onDuel{grid-column:1/3;display:grid;grid-template-columns:1fr 530px 1fr;z-index:1;border-bottom:2px solid #231811}
+.onDuel .onMap{border-inline:2px solid #d4af71;box-shadow:0 0 20px #050411}
+.onDuel .onMap span{color:#ffe0a5;letter-spacing:.08em}
+.onDuel .onMap:before,.onDuel .onMap:after{content:"";position:absolute;top:50%;width:15px;height:15px;background:#f6d699;transform:translateY(-50%) rotate(45deg);outline:1px solid #cfa973;outline-offset:5px;z-index:1}
+.onDuel .onMap:before{left:29px}.onDuel .onMap:after{right:29px}
 .onTeam{display:flex;align-items:center;justify-content:space-between;padding:0 48px;background:linear-gradient(105deg,var(--accent),var(--shadow) 70%,#111318)}
 .onTeam:last-child{flex-direction:row-reverse;background:linear-gradient(-105deg,var(--accent),var(--shadow) 70%,#111318)}
 .onTeam b{font-size:37px;text-shadow:0 2px 5px #0009}.onTeam span{font-size:29px;white-space:nowrap}
-.onLineup .onLabel{background:linear-gradient(90deg,var(--accent),var(--shadow));font-size:32px;padding:10px;text-shadow:0 3px 5px #0007}
+.onLineup .onLabel{background:var(--gold-rule) top/100% 3px no-repeat,var(--gold-rule) bottom/100% 2px no-repeat,
+ linear-gradient(90deg,#080713 0%,var(--shadow) 24%,var(--accent) 50%,var(--shadow) 76%,#080713);
+ font-size:32px;padding:13px 36px;letter-spacing:.035em;text-shadow:0 2px 5px #0e0916,0 0 15px #10070c}
+.onLineup .onLabel:before,.onLineup .onLabel:after{content:"";position:absolute;width:14px;height:14px;top:50%;transform:translateY(-50%) rotate(45deg);
+ background:linear-gradient(135deg,#fff1c5,#ad773d);outline:1px solid #eac889;outline-offset:4px}
+.onLineup .onLabel:before{left:19px}.onLineup .onLabel:after{right:19px}
 .onLineup .onLabel small{font-size:21px;color:white}
 .onLineup .onHunter img{height:79%;bottom:12%;width:80%}
 .onPlayer img[data-icon],.cface img[data-icon]{transform:scale(1.7);transform-origin:50% 10%;object-position:center top}
 .onStrip .onPlayer img[data-icon]{transform:scale(1.85)}
 .onLineup .onHunter img[data-icon]{transform:scale(1.55)}
-.onPlayer:after{position:absolute;content:"";inset:0;background:radial-gradient(ellipse at 50% 35%,transparent 52%,#090a174d);pointer-events:none}
+.onPlayer:after{position:absolute;content:"";inset:0;background:linear-gradient(transparent 70%,#090a174d);pointer-events:none}
+.onLineup .onPlayer .finalTalents{top:calc(var(--inset) * 2);right:calc(var(--inset) * 2);
+ border:1px solid #caa770;border-top:3px solid #ffe4ae;box-shadow:0 4px 14px #0007,inset 0 0 0 3px #0e1019}
+.onLineup .onPlayer .finalTalents strong{color:#ffe4ae}
 .onPlayer .onLabel{z-index:1}
 .onDuel .onTeam b{white-space:nowrap;max-width:420px;text-overflow:ellipsis;overflow:hidden}
 .onLabel:has(small){font-size:18px}

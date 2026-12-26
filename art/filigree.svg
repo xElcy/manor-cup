@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="65" y2="65" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#a16131"/><stop offset=".28" stop-color="#ffefb8"/><stop offset=".56" stop-color="#ce9650"/><stop offset=".83" stop-color="#ffe4a0"/><stop offset="1" stop-color="#8d5634"/>
+    </linearGradient>
+    <g id="leaf" fill="url(#metal)">
+      <path d="M0 0H120L58 3H31L17 9H7Z"/>
+      <path d="M13 10L32 5H55L66 9H91L62 11L51 8H37Q25 14 14 13Z"/>
+      <path d="M26 15C42 6 52 12 54 19C47 15 43 23 38 20C44 20 43 14 39 14Q36 13 26 15Z"/>
+      <path d="M68 4l7-3 8 3-8 3Z"/>
+      <path d="M11 13L24 17Q36 23 46 23Q33 26 19 18Z"/>
+    </g>
+  </defs>
+  <use href="#leaf"/><use href="#leaf" transform="matrix(0 1 1 0 0 0)"/>
+  <path d="M4 4L22 10 32 32 10 22Z" fill="#1b1320" stroke="url(#metal)" stroke-width="2"/>
+  <path d="M10 10L21 14 26 26 14 21Z" fill="url(#metal)"/>
+  <path d="M12 12L19 18 24 24 16 19Z" fill="#fff6c9"/>
+  <path d="M32 32l13 10-3 3Z" fill="#f8d594"/>
+</svg>

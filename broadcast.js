@@ -2,7 +2,7 @@
 const Broadcast=(()=>{
  const mode=document.documentElement.dataset.cast;
  const active=!!mode,overlay=mode==="overlay";
- let stream,stage,video,board,observer;
+ let stream,stage,video,board,observer,effects;
  const cut=(v,n)=>Array.from(String(v||"")).slice(0,n).join("");
  const line=(v,n)=>esc(Array.from(String(v||"")).length>n?cut(v,n-1)+"…":v);
  const smaller=(v,n)=>Array.from(String(v||"")).length>n?" small":"";
@@ -257,9 +257,7 @@ const Broadcast=(()=>{
   const html=choice===8?mapBoard(latest,f):choice===7?"":choice===6?waitingCard(latest,f):choice===5?graphics(latest,f):choice===4?results(latest,f):
     choice===1?live(latest,f):draftScene(latest,f,choice===3);
   if(html!==board.last){board.innerHTML=html;board.last=html;}
-  if(changed&&choice===2&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
-   board.animate([{opacity:0},{opacity:1}],{duration:180,delay:220,fill:"backwards"});
-  }
+  effects.update(latest,base,f,choice,!scene);
   if(!overlay)$("#castScene").value=scene;
  }
  function fit(){
@@ -390,6 +388,8 @@ const Broadcast=(()=>{
    <button id="changeAudio" class="text" hidden>音源変更</button>
    <button id="scanOpen" class="outline">${admin?"映像解析・同期":"映像解析"}</button>
    <button id="statsOpen" class="outline">試合後分析</button>
+   <button id="castMotion" class="outline" title="演出の切り替え（E）">演出 ON</button>
+   <button id="castPreview" class="text" title="配信にも映ります。押すたびにBANとPICKを交互に確認">演出確認</button>
    <button id="castFull" class="outline">全画面</button><span id="castInfo" role="status">第五人格の観戦ウィンドウを選択 → 全画面 → Discordでこのウィンドウを共有</span>
    <button id="castOBS" class="text">OBS用URLをコピー</button></div>`}
    <div id="castHost"><div id="castStage">
@@ -401,12 +401,14 @@ const Broadcast=(()=>{
   document.body.append(host);
   stage=$("#castStage");board=$("#castBoard");
   observer=new ResizeObserver(fit);observer.observe($("#castHost"));fit();
+  effects=CastEffects.mount(stage,board,art,line);
   if(overlay)return;
   $("#castScene").onchange=e=>{scene=Number(e.target.value);draw();e.target.blur();};
   document.addEventListener("keydown",e=>{
    if(document.querySelector("dialog[open]")||e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target.tagName==="SELECT"||!stage.isConnected)return;
    if(/^[1-8]$/.test(e.key)){scene=Number(e.key)-1;draw();}
    if(e.key.toLowerCase()==="f")full();
+   if(e.key.toLowerCase()==="e")$("#castMotion").click();
   });
   video=$("#castScreen video");
   Analysis.mount(video,draw);
@@ -431,7 +433,7 @@ const Broadcast=(()=>{
   if(!overlay)$("#content").textContent="大会に接続中です…";
  }
  function invalid(){
-  stop();observer?.disconnect();$("#production")?.remove();
+  stop();effects?.destroy();observer?.disconnect();$("#production")?.remove();
   $("#content").textContent="配信リンクが無効です。観戦画面の「配信」から開き直してください。";
  }
  function render(data){

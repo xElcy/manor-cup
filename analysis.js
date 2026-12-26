@@ -124,7 +124,9 @@ const Analysis=(()=>{
    const size=Math.max(a.length,found.length,f.round[j?"hunter":"survivor"]||0,overrides["size"+j]||0);
    return Array.from({length:size},(_,k)=>a[k]===Draft.blankBan?Draft.blankBan:overrides["b"+j+"-"+k]??(a[k]||found[k]||""));
   });
-  return {...f,map,players,bans,localPrior,phase:phase||f.phase,last:phase?"":f.last,n:phase?null:f.n,scene};
+  // Tentative highlights may populate the strip, but only confirmed picks get a cue.
+  const confirmed=scene===2?evidence().picks:[];
+  return {...f,map,players,bans,confirmed,localPrior,phase:phase||f.phase,last:phase?"":f.last,n:phase?null:f.n,scene};
  }
  function badge(p){
   if(p?.persona)return '<span class="talentText">'+esc(p.persona)+'</span>';

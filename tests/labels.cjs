@@ -41,6 +41,16 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
    ctx.fillStyle="#475568";ctx.fillRect(730,80,430,130);
    ctx.fillStyle="#86919a";ctx.font="20px Meiryo";ctx.fillText("脱出口付近では特殊な風の音が聞こえる",940,840);
    signals.push(cue());
+   // The first loading screen has a bright centre, no emblem yet,
+   // and a dim hint very close to the bottom of a 16:9 capture.
+   c.width=1280;c.height=720;
+   const glow=ctx.createRadialGradient(640,195,0,640,195,480);
+   glow.addColorStop(0,"#657997");glow.addColorStop(1,"#080f17");
+   ctx.fillStyle=glow;ctx.fillRect(0,0,c.width,c.height);
+   signals.push(cue());
+   ctx.textAlign="center";ctx.fillStyle="#5d6874";ctx.font="17px Meiryo";
+   ctx.fillText("毎日3回ランク戦を行うと、翌日にメールを通してランク秘宝ボーナスを受け取ることができる",640,675);
+   signals.push(cue());
    c.width=1918;c.height=935;ctx.fillStyle="#152334";ctx.fillRect(0,0,c.width,c.height);
    ctx.lineWidth=3;ctx.strokeStyle="#dee";
    for(let j=0;j<4;j++){
@@ -53,6 +63,6 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
   rows.drafts.forEach((r,i)=>assert.deepEqual(r,["気象学者","幸運児","一等航海士","呪術師",i===4?"":"書記官"]));
   assert.equal(rows.grid,"area");
   assert.deepEqual(rows.talent,["サバイバー天賦",true,"オフェンス","幻灯師","人形師","占い師",""]);
-  assert.deepEqual(rows.signals,["","loading"]);
+  assert.deepEqual(rows.signals,["","loading","","loading"]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

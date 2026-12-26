@@ -536,8 +536,8 @@ function summary(im){
  }
 }
 function result(im){return detailGrid(im)||summary(im);}
-// If the spawn grid was missed, require the loading screen itself. Its
-// blue spotlight sits over a dark emblem and a centred line of hints.
+// The blue spotlight and hint appear before the dark emblem is painted.
+// Check both stages so we can show the lineup from the start of loading.
 function loading(im,w,t,h){
  function mean(left,right,top,bottom){
   let sum=0,n=0;
@@ -546,9 +546,15 @@ function loading(im,w,t,h){
   }
   return sum/n;
  }
- const light=mean(.4,.6,.1,.21);
- if(light<46||light>145||mean(.38,.62,.34,.55)>light*.78)return false;
- if([.1,.78].some(x=>mean(x,x+.12,.3,.65)>light*.56))return false;
+ const upper=mean(.4,.6,.1,.21);
+ const light=Math.max(upper,mean(.42,.58,.22,.34));
+ if(light<46||light>145||upper<light*.55)return false;
+ const center=mean(.38,.62,.34,.55);
+ if(center>light*.94)return false;
+ // Before the emblem, the centre is still bright. Require a strong
+ // falloff to both edges to distinguish the spotlight from a draft.
+ const edgeLimit=center>upper*.78 ? .4 : .56;
+ if([.1,.78].some(x=>mean(x,x+.12,.3,.65)>light*edgeLimit))return false;
  if(mean(.22,.78,.69,.84)>light*.57||mean(.45,.55,.86,.94)>light*.72)return false;
  // The hint is above the bottom edge. Reject player names, a black
  // interruption, and corner overlays by requiring ink on both sides.

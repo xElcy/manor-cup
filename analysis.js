@@ -190,9 +190,9 @@ const Analysis=(()=>{
    if(cue==="glass"||gameVotes>=(live?2:1)){
     armed=true;heldResult=false;
     switchTo(1,"試合中");
-   }else if((scene===7&&misses>=(live?2:1))||(scene===2&&loadingVotes>=(live?2:1))){
-    // Losing draft recognition is never evidence of a finished pick.
-    // A missed area scene needs a positive loading cue, even with 5 picks.
+   }else if((scene===7&&misses>=(live?2:1))||([0,2,8].includes(scene)&&!heldResult&&loadingVotes>=(live?2:1))){
+    // The manager may have entered the picks without a local draft scan.
+    // Without a spawn grid, require positive loading cues even with 5 picks.
     switchTo(3,"編成紹介");
    }
    if(live&&armed&&!heldResult)publish();

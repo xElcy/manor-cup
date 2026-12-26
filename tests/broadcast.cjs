@@ -107,11 +107,13 @@ const origin="https://cup.test/";
   await p.keyboard.press("4");
   assert.match(await p.innerText(".onFour .finalTalents"),/中治り[\s\S]+危機一髪/);
   await p.click("#scanOpen");
-  const talents=p.locator(".talentField").last();
+  assert.equal(await p.locator(".talentField").count(),4);
+  const talents=p.locator(".talentField").first();
   for(const key of ["0","3","6"])await talents.locator('[data-talent="'+key+'"]').click();
   assert.equal(await talents.locator("input").inputValue(),"36");
   await p.click("#analysisClose");
-  assert.match(await p.innerText(".onHunter .finalTalents"),/裏向きカード[\s\S]+引き留める/);
+  assert.equal(await p.locator(".onHunter .finalTalents").count(),0);
+  assert.doesNotMatch(await p.innerText(".onLineup"),/[↑→↓←]/);
   await p.click("#scanOpen");
   await talents.locator('[data-talent=""]').click();
   await p.click("#analysisClose");await p.keyboard.press("3");
@@ -293,7 +295,8 @@ const origin="https://cup.test/";
    navigator.mediaDevices.getDisplayMedia=async()=>c.captureStream(5);
    const picks=["気象学者","幸運児","一等航海士","呪術師","心の獣"];
    window.phase="lobby";
-   Vision.reader=()=>()=>phase==="lobby"?{kind:"lobby"}:phase==="area"?{kind:"area",icons:picks.slice(0,4).map(name=>({name,x:5,y:5,w:40,h:80})),hunter:window.noHunter?"":picks[4],ready:true}:
+   Vision.reader=()=>()=>phase==="lobby"?{kind:"lobby"}:phase==="area"?{kind:"area",icons:picks.slice(0,4).map((name,i)=>({name,x:5,y:5,w:40,h:80,
+    talents:[...["36","0","","39"][i]].map((key,offset)=>({key,offset}))})).reverse(),hunter:window.noHunter?"":picks[4],ready:true}:
     ["pick","lock"].includes(phase)?{kind:"draft",map:"罪の森",picks:[...picks.slice(0,4),""],empty:[],locks:[true,true,true,true,false],
      bans:[["野人","骨董商","弓使い","航空エンジニア"],[]],phase:phase==="pick"?"サバイバー天賦":"天賦確定"}:null;
    Vision.scene=()=>phase;
@@ -322,6 +325,15 @@ const origin="https://cup.test/";
   await advance("area",'#castStage[data-scene="7"]');
   assert.equal(await studio.innerHTML("#castBoard"),"");
   await advance("loading",".onLineup .talentIcon");
+  assert.deepEqual(await studio.locator(".onLineup .onPlayer").evaluateAll(cards=>cards.map(c=>c.querySelectorAll(".talentName").length)),[2,1,0,2,0]);
+  assert.equal(await studio.locator(".onLineup .finalTalents").count(),3);
+  assert.doesNotMatch(await studio.innerText(".onLineup"),/[↑→↓←]/);
+  await studio.click("#scanOpen");
+  await studio.locator(".talentField").first().locator('[data-talent="なし"]').click();
+  assert.equal(await studio.locator(".onLineup .finalTalents").count(),2);
+  await studio.locator(".talentField").first().locator('[data-talent=""]').click();
+  assert.equal(await studio.locator(".onLineup .finalTalents").count(),3);
+  await studio.click("#analysisClose");
   assert.equal(await studio.locator(".fxLate .fxHeart").count(),1);
   assert.match(await studio.innerText(".onHunter .onLabel"),/海\s*心の獣/);
   await advance("glass",".onScore");

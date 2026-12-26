@@ -271,20 +271,64 @@ function reconcile(face,text,pick){
  if(text.score<.54&&face.score>=.88)return face.name;
  return null; // Conflicting evidence: leave this slot for review.
 }
+// Coarse 8x8 brightness histograms of the four spectator glyphs. A blank
+// slot must not vote for whichever template happens to be nearest.
+const talentRefs=Object.entries({
+ 0:"0000000000124610013582500036527003774360035602100022400000012000",
+ 3:"0010100001445000056523100167420003574100001850000014251000000100",
+ 6:"0000011000033540006872100386860037699920020039810000085000000100",
+ 9:"0000000000342200004574301422761000478620263085400000200000000000"
+}).map(([key,s])=>({key,v:norm(Array.from(s,Number))}));
+function talentSignature(im,x,y,w){
+ const bins=[];
+ for(let j=0;j<8;j++)for(let i=0;i<8;i++){
+  let sum=0;
+  for(let dy=.5;dy<5;dy++)for(let dx=.5;dx<5;dx++){
+   const c=gray(im,x+(i+dx/5)*w/8,y+(j+dy/5)*w/8);
+   sum+=Math.max(0,Math.min(1,(c-79)/85));
+  }
+  bins.push(Math.round(sum*9/25));
+ }
+ return bins;
+}
+function readTalents(im,box){
+ const {x,y,w}=box;
+ if(x<0||x+w>im.width||y<0||y+2*w>im.height)return [];
+ const matches=[];
+ // A single icon may occupy either slot or be centred between them.
+ for(const offset of [0,1,.5]){
+  const scores=talentRefs.map(()=>0);
+  for(const shift of [-.06,0,.06]){
+   const bins=talentSignature(im,x,y+(offset+shift)*w,w);
+   const ink=bins.reduce((n,k)=>n+k,0);
+   if(ink<27||ink>260)continue;
+   const v=norm(bins);
+   talentRefs.forEach((ref,i)=>scores[i]=Math.max(scores[i],dot(v,ref.v)));
+  }
+  const best=Math.max(...scores),i=scores.indexOf(best);
+  if(best<.75||scores.some((s,j)=>j!==i&&s>best-.1))continue;
+  matches.push({key:talentRefs[i].key,offset,score:best});
+ }
+ const pair=matches.filter(m=>m.offset!==.5);
+ if(pair.length===2&&pair[0].key!==pair[1].key)return pair;
+ return matches.sort((a,b)=>b.score-a.score).slice(0,1);
+}
 function area(im,{w,t,r}){
- // Infer the scale from the grid, then verify the actual portrait spacing.
- // The zoomed spectator layout can extend beyond the captured viewport.
+ // The map may have three or four columns. Verify the grid separately:
+ // its cell size does not determine the scale of the portrait rail.
  const grid=edges(im,w*.18,w*.82,t+110*r,t+765*r,true,r).filter(o=>o.v>.52).sort((a,b)=>a.i-b.i);
- if(grid.length<3)return;
+ if(!grid.some((a,i)=>grid.slice(i+1).some(b=>{
+  const step=b.i-a.i;
+  return step>150*r&&step<350*r&&grid.some(c=>Math.abs(c.i-b.i-step)<step*.055);
+ })))return;
  const lines=edges(im,.69*w,.99*w,t+145*r,t+700*r,true,r).filter(o=>o.v>.4).sort((a,b)=>a.i-b.i);
- for(const a of grid)for(const b of grid){
-  const step=b.i-a.i,scale=step/248;
-  if(scale<.8*r||scale>1.38*r||!grid.some(c=>Math.abs(c.i-b.i-step)<step*.055))continue;
-  for(const {i:x} of lines){
-   if(!lines.some(u=>Math.abs(u.i-x-94*scale)<9*scale))continue;
+ for(const {i:x} of lines){
+  for(const right of lines){
+   const scale=(right.i-x)/94;
+   if(scale<.78*r||scale>1.42*r)continue;
    const tops=edges(im,x+8*scale,x+83*scale,t+22*r,t+810*r,false,r).filter(o=>o.v>.65).sort((a,b)=>a.i-b.i);
    for(const first of tops){
-    const last=tops.find(l=>Math.abs(l.i-first.i-435*scale)<10*scale);
+    const last=tops.find(l=>Math.abs(l.i-first.i-435*scale)<23*scale);
     if(!last)continue;
     const z=(last.i-first.i)/435;
     if(![1,2].every(j=>tops.some(u=>Math.abs(u.i-first.i-145*j*z)<5*z)))continue;
@@ -301,7 +345,7 @@ function spawnGrid(im,{w,t,h,r}){
   return strong.some(l=>[1,2].every(i=>strong.some(o=>Math.abs(o.i-l.i-step*i)<step*.08)));
  }
  const columns=edges(im,.17*w,.83*w,t+.16*h,t+.8*h,true,r);
- return (aligned(columns,248*r)||aligned(columns,w*.13))&&
+ return (aligned(columns,248*r)||aligned(columns,w*.13)||aligned(columns,w*.11))&&
   aligned(edges(im,.32*w,.66*w,t+.04*h,t+.92*h,false,r),240*r);
 }
 const cols=[687,917,1104,1334,1553];
@@ -429,7 +473,8 @@ function reader(catalog){
     const text=word(im,x+194*z,y+45*z,196*z,32*z);
     const byName=readName(text,dict?.[0]),byFace=nearest(v,lib,.78);
     const name=byName&&byFace&&byName!==byFace?"":byName||byFace;
-    return {name,x:x-62*z,y:y-3*z,w:54*z,h:108*z};
+    const box={name,x:x-62*z,y:y-3*z,w:54*z,h:108*z};
+    return {...box,talents:readTalents(im,box)};
    });
    // Area selection puts the hunter on the left. The second line is the character,
    // not the account name. Its baseline is relative to the survivor card stack.

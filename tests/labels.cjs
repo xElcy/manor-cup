@@ -65,11 +65,32 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
     ctx.strokeRect(1595,156+j*145,94,108);
    }
    const area=scan(ctx.getImageData(0,0,c.width,c.height));
-   return {drafts,talent,signals,grid,cards:area?.icons?.length,iconWidth:area?.icons?.[0]?.w};
+   // Four map columns, portraits at a different scale. Mock the small
+   // brightness cells, including empty and centred single-icon rows.
+   c.width=1913;c.height=970;
+   ctx.fillStyle="#263448";ctx.fillRect(0,0,c.width,c.height);
+   ctx.lineWidth=3;ctx.strokeStyle="#ddd";
+   for(let j=0;j<5;j++)ctx.strokeRect(494+j*210,156,1,720);
+   for(let j=0;j<4;j++)ctx.strokeRect(1579,140+j*174,114,134);
+   const a=scan(ctx.getImageData(0,0,c.width,c.height));
+   const marks=["0010100001446000045534100167420003584000001860000014251000000110",
+    "0000011000033540006872100476860036599920010029810000074000000100"];
+   function stamp(row,offset,id){
+    const {x,y,w}=a.icons[row];
+    [...marks[id]].forEach((v,k)=>{
+     const gray=Math.round(75+v*10);
+     ctx.fillStyle="rgb("+[gray,gray,gray]+")";
+     ctx.fillRect(x+w*(k%8)/8,y+w*(offset+Math.floor(k/8)/8),w/8,w/8);
+    });
+   }
+   stamp(1,.5,0);stamp(2,1,1);stamp(3,0,0);stamp(3,1,1);
+   const counts=scan(ctx.getImageData(0,0,c.width,c.height)).icons.map(o=>o.talents.map(t=>t.key).join(""));
+   return {drafts,talent,signals,grid,cards:area?.icons?.length,iconWidth:area?.icons?.[0]?.w,counts};
   });
   console.log(rows);
   rows.drafts.forEach((r,i)=>assert.deepEqual(r,["気象学者","幸運児","一等航海士","呪術師",i===4?"":"書記官"]));
   assert.equal(rows.grid,"area");
+  assert.deepEqual(rows.counts,["","3","6","36"]);
   assert.equal(rows.cards,4);
   assert(Math.abs(rows.iconWidth-54*1.2)<1);
   assert.deepEqual(rows.talent,["サバイバー天賦",true,"オフェンス","幻灯師","人形師","占い師",""]);

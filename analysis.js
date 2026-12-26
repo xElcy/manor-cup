@@ -4,7 +4,7 @@ const Analysis=(()=>{
  let video,draw,scan,frame,context,screen,auto=false,timer,misses=0,previous="",track=Vision.tracker();
  let draft,areaPicks=[],images=new Map(),scene=0,phase="",overrides={},history=[],message="",generation=0;
  const reports=[];
- let sharing=false,areaHunter="",introAt=0,gameVotes=0,armed=false,freeze=false;
+ let sharing=false,areaHunter="",introAt=0,gameVotes=0,lobbyVotes=0,armed=false,freeze=false;
  let outcome="",votes=0,heldResult=false,notice="",snapshot="",writePending=false;
  const studio=()=>admin&&Broadcast.active;
  function status(text){
@@ -96,7 +96,7 @@ const Analysis=(()=>{
  function reset(){
   areaHunter="";introAt=0;gameVotes=0;armed=false;freeze=false;snapshot="";outcome="";votes=0;
   draft=null;areaPicks=[];images.clear();scene=0;overrides={};history=[];phase="";
-  misses=0;previous="";track=Vision.tracker();generation++;
+  lobbyVotes=0;misses=0;previous="";track=Vision.tracker();generation++;
  }
  function decorate(f,id){
   if(context!==id){
@@ -107,6 +107,7 @@ const Analysis=(()=>{
   if(sharing&&frame?.m?.bp&&f.m?.bp&&
    (frame.m.sets[f.i]?.draft?.length||0)>(f.m.sets[f.i]?.draft?.length||0))freeze=true;
   frame=f;
+  if(scene===8)return {...f,lobby:true};
   if(heldResult&&armed&&!f.done&&!f.judge)return {...f,scene:6,awaitingScore:true};
   const localPrior=f.m?.bp?[]:groups[group];
   if(!scene&&!draft&&!areaPicks.length&&!Object.keys(overrides).length&&!localPrior.length)return f;
@@ -163,10 +164,22 @@ const Analysis=(()=>{
    res=scan(wide.pixels,draft?.refs,false);
    if(res)({canvas,pixels}=wide);
   }
+  // The custom room is a display cue only. Never publish its portraits or map.
+  if(res?.kind==="lobby"){
+   misses=gameVotes=votes=0;
+   if(++lobbyVotes>=(live?2:1)&&scene!==8){
+    track=Vision.tracker();previous="";armed=false;
+    message="対戦ロビー　キャラ選択開始待ち";
+    switchTo(8,"対戦待ち");
+   }
+   return true;
+  }
+  lobbyVotes=0;
   if(!res){
    if(live)track.pause();
    misses++;
    if(finishFrame(pixels,canvas,live,wide))return true;
+   if(scene===8&&misses>=2)switchTo(0,"");
    const cue=Vision.scene(pixels)||(wide&&Vision.scene(wide.pixels));
    gameVotes=cue==="game"?gameVotes+1:0;
    if(cue==="glass"||gameVotes>=(live?2:1)){
@@ -229,6 +242,7 @@ const Analysis=(()=>{
  }
  function enable(flag){
   if(!flag)sharing=false;
+  if(!flag&&scene===8)switchTo(0,"");
   auto=flag;clearInterval(timer);previous="";track=Vision.tracker();
   $("#scanOpen").textContent=flag?"自動解析中":"映像解析";
   $("#scanOpen").classList.toggle("reading",flag);
@@ -236,6 +250,7 @@ const Analysis=(()=>{
   if(flag)timer=setInterval(()=>{
    if(!video?.isConnected){clearInterval(timer);return;}
    if(!video.videoWidth||video.readyState<2){
+    if(scene===8)switchTo(0,"");
     $("#scanOpen").textContent="映像待ち";track.pause();return;
    }
    if(screen?.querySelector("#scanFiles")?.disabled)return;

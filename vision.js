@@ -319,6 +319,36 @@ function insetFrame(im){
  }
  return {data,width,height,x,y};
 }
+// Lobby headings appear in two separate columns on each side of the screen.
+// Locate paired text bands, allowing for letterboxing and the cropped top in cast mode.
+function lobby(im,{w,t,h}){
+ if(w<480||h<270)return false;
+ const d=im.data;
+ function band(left,right,y){
+  let n=0;
+  for(let x=Math.round(left*w);x<right*w;x+=2){
+   const p=4*(y*w+x);
+   if(d[p]>141&&d[p+1]>155&&d[p+2]>156)n++;
+  }
+  return n*2/((right-left)*w);
+ }
+ function paired(a,b,c,e,start,end){
+  let run=0;
+  for(let y=Math.round(t+start*h);y<t+end*h;y++){
+   const u=band(a,b,y),v=band(c,e,y);
+   if(u>.065&&v>.065&&u<.7&&v<.7)run++;
+   else{
+    if(run>=h*.012&&run<h*.05)return y-run/2;
+    run=0;
+   }
+  }
+ }
+ const roles=paired(.063,.18,.30,.397,.14,.34);
+ if(!roles)return false;
+ const mode=paired(.552,.65,.77,.866,.56,.76);
+ if(!mode||Math.abs((mode-roles)/h-.45)>.05)return false;
+ return !!paired(.55,.65,.77,.86,(mode-t)/h+.035,(mode-t)/h+.115);
+}
 function reader(catalog){
  let dict;
  function scan(im,previous=[],allowInset=true){
@@ -326,6 +356,7 @@ function reader(catalog){
   if(!b){
    const cards=area(im,fr);
    if(!cards){
+    if(lobby(im,fr))return {kind:"lobby"};
     const inner=allowInset&&insetFrame(im);
     if(!inner)return;
     const found=scan(inner,previous,false);

@@ -97,7 +97,6 @@ const Broadcast=(()=>{
  // Scene selection is local to the person sharing this window.
  const layouts=["自動","試合","BAN・PICK","編成紹介","試合結果","外枠","待機・次戦予告","マップ選択"];
  let scene=0,latest,scoreKey,showResult=false,resultTimer;
- let mapKey="",revealing=false,revealTimer;
  function memberList(data,team){
   const roster=Lineup.names(data,team);
   if(!roster.length)return "";
@@ -112,7 +111,7 @@ const Broadcast=(()=>{
   const side=t=>`<div class="mapTeam club${t}">
     <small>${a.mapTeam===t?"先攻　MAP PICK":"後攻　陣営選択"}</small>
     <b>${line(m.teams[t],14)}</b><span>${wins[t]} 勝　${total[t]} PT</span></div>`;
-  const turn=n?.role==="map"?"マップ "+n.action+(n.count>1?"　"+n.num+" / "+n.count:""):n?.role==="side"?"前半の陣営選択":"マップ決定";
+  const turn=n?.role==="map"?"マップ "+n.action+(n.count>1?"　"+n.num+" / "+n.count:""):n?.role==="side"?"前半の陣営選択":"マップ決定　／　対戦待ち";
   const who=n?.role==="map"||n?.role==="side"?n.actor:a.mapTeam;
   const card=({name})=>{
    const picked=name===a.map,ban=bans.indexOf(name);
@@ -121,7 +120,7 @@ const Broadcast=(()=>{
   };
   return `<div class="mapShow">
     <section>${side(0)}<div class="mapTurn club${who}"><small>${line(data.title,18)}　／　${setName(m,i)}</small>
-    <strong>${turn}</strong><b>${line(m.teams[who],18)}</b></div>${side(1)}</section>
+    <strong>${turn}</strong><b>${line(a.first!=null?a.map:m.teams[who],18)}</b></div>${side(1)}</section>
     <div class="mapGrid">${Catalog.map.map(card).join("")}</div>
     <div class="mapHistory"><b>BAN</b> ${bans.map(esc).join(" ・ ")||"―"}　　<b>PICK</b> ${esc(a.map||"―")}
     ${a.first!=null?`　　前半　${line(m.teams[a.first],9)} 鯖先 ／ ${line(m.teams[1-a.first],9)} ハンター先`:""}</div>
@@ -148,20 +147,13 @@ const Broadcast=(()=>{
    if(showResult)resultTimer=setTimeout(()=>{showResult=false;if(stage.isConnected)draw();},8500);
   }
   const a=f.m?.bp?Draft.read(f.m,f.i):null;
-  const started=a?a.entries.some(x=>x.k===f.k||!f.k&&x.role==="map"):!!f.map&&!f.k;
-  if(!f.done&&!f.judge&&(f.scene||started))showResult=false;
+  const started=a?a.entries.some(x=>x.k===f.k):!!f.map&&!f.k;
+  if(!f.done&&!f.judge&&(f.scene||started||!f.k&&a?.entries.length))showResult=false;
   if(showResult)return 4;
   if(f.done||f.judge||!f.m&&!f.scene&&data.upNext)return 6;
-  if(a&&!f.k){
-   const id=JSON.stringify([data.matches.length,f.i,a.map,a.first]);
-   if(mapKey!==id){
-    mapKey=id;clearTimeout(revealTimer);
-    revealing=a.first!=null&&!a.entries.some(x=>x.k===0);
-    if(revealing)revealTimer=setTimeout(()=>{revealing=false;if(stage.isConnected)draw();},3500);
-   }
-   if(a.entries.some(x=>x.k===0))revealing=false;
-   if(!f.scene&&(a.next?.role==="map"||a.next?.role==="side"||revealing))return 8;
-  }
+  // A map and side alone do not mean the game has left the lobby.
+  if(f.lobby)return a&&!f.k?8:6;
+  if(!f.scene&&a&&!f.k&&!started)return 8;
   return f.scene||(f.m&&!started?6:f.n?2:1);
  }
  function live(data,f){

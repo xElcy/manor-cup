@@ -23,6 +23,8 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
     return scan(ctx.getImageData(0,0,c.width,c.height))?.picks;
    }
    const drafts=[read(1918,"書記官"),read(1280,"「書記官」",true,30),read(1918,"キーガン"),read(1918,"書記官",false),read(1280,"未選択")];
+   names.splice(0,4,"闘牛士","「脱出マスター」","ポストマン","脱出マスター");
+   const changed=[1918,1280].map(w=>read(w,"書記官"));
    // Enlarged player cards in the cropped spectator view, before hunter selection.
    c.width=1880;c.height=929;
    ctx.fillStyle="#142937";ctx.fillRect(0,0,c.width,c.height);
@@ -57,7 +59,10 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
     ctx.strokeRect(566+j*248,80,1,720);
     ctx.strokeRect(566,80+j*240,744,1);
    }
-   const grid=scan(ctx.getImageData(0,0,c.width,c.height))?.kind;
+   ctx.strokeStyle="#ff5555";ctx.lineWidth=5;ctx.strokeRect(566,80,248,240);
+   ctx.font="bold 24px Meiryo";ctx.fillStyle="white";ctx.fillText("Player",940,511);
+   const parsed=scan(ctx.getImageData(0,0,c.width,c.height));
+   const grid=[parsed?.kind,parsed?.grid?.cols,parsed?.grid?.rows,parsed?.grid?.cells[0],parsed?.grid?.cells[4]];
    ctx.fillStyle="#152334";ctx.fillRect(0,0,c.width,c.height);
    ctx.translate(-191.8,-93.5);ctx.scale(1.2,1.2);
    for(let j=0;j<4;j++){
@@ -85,11 +90,12 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
    }
    stamp(1,.5,0);stamp(2,1,1);stamp(3,0,0);stamp(3,1,1);
    const counts=scan(ctx.getImageData(0,0,c.width,c.height)).icons.map(o=>o.talents.map(t=>t.key).join(""));
-   return {drafts,talent,signals,grid,cards:area?.icons?.length,iconWidth:area?.icons?.[0]?.w,counts};
+   return {drafts,changed,talent,signals,grid,cards:area?.icons?.length,iconWidth:area?.icons?.[0]?.w,counts};
   });
   console.log(rows);
   rows.drafts.forEach((r,i)=>assert.deepEqual(r,["気象学者","幸運児","一等航海士","呪術師",i===4?"":"書記官"]));
-  assert.equal(rows.grid,"area");
+  assert.deepEqual(rows.grid,["area",3,3,"hunter","locked"]);
+  rows.changed.forEach(r=>assert.deepEqual(r,["闘牛士","脱出マスター","ポストマン","脱出マスター","書記官"]));
   assert.deepEqual(rows.counts,["","3","6","36"]);
   assert.equal(rows.cards,4);
   assert(Math.abs(rows.iconWidth-54*1.2)<1);

@@ -201,7 +201,10 @@ function fonts(catalog){
  return [build(catalog.survivor),build(catalog.hunter),build(catalog.map,true)];
 }
 function readName(sig,dict){
- if(!sig||!dict)return "";
+ return matchName(sig,dict).name;
+}
+function matchName(sig,dict){
+ if(!sig||!dict)return {name:"",score:0};
  let best=.42,name="";
  for(const t of dict){
   const d=Math.abs(Math.log(sig.ratio/t.ratio));
@@ -209,7 +212,7 @@ function readName(sig,dict){
   const value=dot(sig.v,t.v)-.45*d;
   if(value>best){name=t.name;best=value;}
  }
- return name==="未選択"?"":name;
+ return {name:name==="未選択"?"":name,score:best};
 }
 // Long names may run into both neighbours. Try centred groups of complete
 // strokes instead of cutting all five labels to the width of a portrait.
@@ -235,6 +238,10 @@ function labelAt(im,x,y,s,dict,ban,hunter,offset){
    if(off>.095)continue;
    const group=spans.slice(i,j+1);
    const box={...left,r:right.r,y:Math.min(...group.map(o=>o.y)),b:Math.max(...group.map(o=>o.b))};
+   // Reject a short substring inside a long name. The central 84% of a
+   // portrait belongs to this label, even when its neighbours touch it.
+   if(!ban&&!hunter&&spans.some(o=>(o.r<=box.x||o.x>=box.r)&&
+    Math.abs((o.x+o.r)/2-cx)<.42*s&&o.b-o.y>.055*s))continue;
    const ratio=(box.r-box.x)/(box.b-box.y);
    if(ratio<.6||ratio>13)continue;
    const v=mask(im,box,48,9);
@@ -264,7 +271,8 @@ function labelAt(im,x,y,s,dict,ban,hunter,offset){
 // Portrait scores are correlations, not probabilities. A weak resemblance
 // must not suppress a legible label, particularly in a dimmed BAN row.
 function reconcile(face,text,pick){
- if(pick&&text.name&&text.score>=.68)return text.name;
+ if(pick&&text.name&&text.score>=.61)return text.name;
+ if(pick&&["脱出マスター","闘牛士"].some(v=>v===text.name||v===face.name)&&face.name!==text.name)return null;
  if(!face.name||face.name===text.name)return text.name;
  if(!text.name)return face.score>=.80?face.name:"";
  if(face.score<.83)return text.name;
@@ -340,13 +348,57 @@ function area(im,{w,t,r}){
 // Even if names or the right-hand roster are obscured, the spawn grid is
 // enough to identify this scene. Require both axes to avoid draft frames.
 function spawnGrid(im,{w,t,h,r}){
- function aligned(lines,step){
-  const strong=lines.filter(l=>l.v>.47);
-  return strong.some(l=>[1,2].every(i=>strong.some(o=>Math.abs(o.i-l.i-step*i)<step*.08)));
+ // Require the outside lines as well. A partial crop must never be stretched
+ // into a different map or pick up the adjacent roster.
+ function axis(lines,min,max,centre,tolerance){
+  const strong=lines.filter(l=>l.v>.47).map(l=>l.i).sort((a,b)=>a-b);
+  for(const start of strong)for(const end of strong.slice().reverse()){
+   if(Math.abs((start+end)/2-centre)>tolerance)continue;
+   for(const count of [4,3]){
+    const step=(end-start)/count;
+    if(step<min||step>max)continue;
+    if(Array.from({length:count-1},(_,i)=>start+(i+1)*step).every(x=>strong.some(v=>Math.abs(v-x)<step*.043)))
+     return {start,step,count};
+   }
+  }
  }
- const columns=edges(im,.17*w,.83*w,t+.16*h,t+.8*h,true,r);
- return (aligned(columns,248*r)||aligned(columns,w*.13)||aligned(columns,w*.11))&&
-  aligned(edges(im,.32*w,.66*w,t+.04*h,t+.92*h,false,r),240*r);
+ const x=axis(edges(im,.17*w,.83*w,t+.16*h,t+.8*h,true,r),.085*w,.17*w,.5*w,.06*w);
+ if(!x)return;
+ const y=axis(edges(im,x.start+5,x.start+x.step*x.count-5,t+.015*h,t+.985*h,false,r),.18*h,.32*h,t+.48*h,.10*h);
+ if(!y)return;
+ const cells=[];
+ for(let j=0;j<y.count;j++)for(let i=0;i<x.count;i++){
+  const left=x.start+i*x.step,top=y.start+j*y.step;
+  const pixel=(u,v)=>4*(Math.round(top+v*y.step)*w+Math.round(left+u*x.step));
+  const d=im.data;
+  // A preview already has a name underneath it. The hunter alone has
+  // a red perimeter. Shared edges are insufficient to claim a neighbour.
+  let ink=0,white=0,red=0;
+  for(let a=0;a<60;a++){
+   const u=.1+a/75;
+   for(let b=0;b<12;b++){
+    const p=pixel(u,.72+b*.013);
+    if(d[p]>145&&d[p+1]>161&&d[p+2]>162)ink++;
+   }
+  }
+  for(let side=0;side<4;side++){
+   let light=0,warm=0;
+   for(let a=0;a<24;a++){
+    const u=.14+a*.03;
+    let hi=false,hot=false;
+    for(let b=-4;b<=4;b++){
+     const v=(side%2)+b*r/(side<2?y.step:x.step);
+     const p=side<2?pixel(u,v):pixel(v,u);
+     hi||=d[p]>174&&d[p+1]>180&&d[p+2]>185;
+     hot||=d[p]>170&&d[p]>d[p+1]*1.35&&d[p]>d[p+2]*1.35;
+    }
+    light+=hi;warm+=hot;
+   }
+   white+=light>=16;red+=warm>=16;
+  }
+  cells.push(red>=3?"hunter":ink>=7?(white>=3?"locked":"preview"):"");
+ }
+ return {x:x.start,y:y.start,w:x.step*x.count,h:y.step*y.count,cols:x.count,rows:y.count,cells};
 }
 const cols=[687,917,1104,1334,1553];
 const scoreCells=[[1301,100],[475,659],[795,659],[1120,659],[1450,659]];
@@ -388,7 +440,8 @@ function tracker(){
   const map=vote(next.map,prev.map,stable?.map);
   const phase=vote(next.phase,prev.phase,stable?.phase)||"BAN・PICK";
   const locks=next.locks?.map((v,i)=>v&&prev.locks?.[i]&&next.picks[i]===prev.picks[i]);
-  return stable={...next,picks,bans,map,phase,locks};
+  const named=next.named?.map((v,i)=>v&&prev.named?.[i]&&next.picks[i]===prev.picks[i]);
+  return stable={...next,picks,bans,map,phase,locks,named};
  }
  accept.pause=()=>{last=null;};
  return accept;
@@ -460,19 +513,21 @@ function reader(catalog){
    const cards=area(im,fr);
    if(!cards){
     if(lobby(im,fr))return {kind:"lobby"};
-    if(spawnGrid(im,fr))return {kind:"area",icons:[],hunter:"",ready:false};
+    const grid=spawnGrid(im,fr);
+    if(grid)return {kind:"area",icons:[],hunter:"",ready:false,grid};
     const inner=allowInset&&insetFrame(im);
     if(!inner)return;
     const found=scan(inner,previous,false);
     if(found?.icons)for(const o of found.icons){o.x+=inner.x;o.y+=inner.y;}
+    if(found?.grid){found.grid.x+=inner.x;found.grid.y+=inner.y;}
     return found;
    }
    const lib=[...previous,...samples],z=cards[0].s/86;
    const icons=cards.map(({x,y,s})=>{
     const v=norm(patch(im,x,y,s));
     const text=word(im,x+194*z,y+45*z,196*z,32*z);
-    const byName=readName(text,dict?.[0]),byFace=nearest(v,lib,.78);
-    const name=byName&&byFace&&byName!==byFace?"":byName||byFace;
+    const label=matchName(text,dict?.[0]),byFace=nearest(v,lib,.78);
+    const name=label.score>=.61?label.name:label.name&&byFace&&label.name!==byFace?"":label.name||byFace;
     const box={name,x:x-62*z,y:y-3*z,w:54*z,h:108*z};
     return {...box,talents:readTalents(im,box)};
    });
@@ -481,7 +536,7 @@ function reader(catalog){
    const y=cards[0].y+354*z;
    const hunter=readName(word(im,w*.105,y,254*z,30*z),dict?.[1])||
     readName(word(im,w-cards[0].x-120*z,y+4*z,310*z,34*z),dict?.[1]);
-   const ready=cards.every(box=>{
+   const checks=cards.map(box=>{
     let green=0;
     for(let j=80;j<119;j+=2)for(let i=211;i<258;i+=2){
      if(box.x+i*z>=w)continue;
@@ -490,9 +545,9 @@ function reader(catalog){
     }
     return green>6;
    });
-   return {kind:"area",icons,hunter,ready};
+   return {kind:"area",icons,hunter,ready:checks.every(Boolean),checks,grid:spawnGrid(im,fr)};
   }
-  const refs=[],empty=[],conflicts={};
+  const refs=[],empty=[],conflicts={},named=[];
   function read({x,y,s},role,ban,index){
    const v=norm(patch(im,x,y,s));
    const face={name:"",score:.72};
@@ -508,6 +563,7 @@ function reader(catalog){
    const label=decision||"";
    if(!ban)empty.push(label==="未選択");
    const name=label==="未選択"?"":label;
+   if(!ban)named[index]=!!name&&name===text.name&&text.score>=.61;
    if(!ban&&name&&role===0)refs.push({v,name});
    return name;
   }
@@ -516,7 +572,7 @@ function reader(catalog){
   const map=readName(word(im,w*.5,t+122*r,w*.42,36*r),dict?.[2]);
   const locks=[];
   const phase=stageName(im,b,picks,bans,locks);
-  return {kind:"draft",picks,bans,phase,map,refs,empty,conflicts,locks};
+  return {kind:"draft",picks,bans,phase,map,refs,empty,conflicts,locks,named};
  }
  return scan;
 }

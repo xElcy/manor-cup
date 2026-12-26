@@ -13,6 +13,24 @@ function match(){
  return m;
 }
 const input={map:"罪の森",picks:["気象学者","幸運児","一等航海士","呪術師","心の獣"],bans:[["野人","骨董商","弓使い","航空エンジニア"],[]]};
+test("自動登録したPICKだけを読み直す。禁止キャラと手動変更は保護する",()=>{
+ for(const bp of [true,false]){
+  const m=match();m.bp=bp;
+  const first={...input,picks:["闘牛士",...input.picks.slice(1)]};
+  plan(m,0,0,first);
+  const s=m.sets[0],names=()=>s.details[0].players.map(p=>p.char);
+  s.details[0].players[0].name="選手";
+  const change=name=>({...first,picks:[name,...first.picks.slice(1)],named:[true]});
+  assert(!plan(m,0,0,change("脱出マスター"),null,[]).changed);
+  assert(!plan(m,0,0,change("野人"),null,["闘牛士"]).changed);
+  assert(plan(m,0,0,change("脱出マスター"),null,["闘牛士"]).changed);
+  assert.equal(names()[0],"脱出マスター");
+  assert.equal(s.details[0].players[0].name,"選手");
+  if(bp)assert.equal(s.draft[4],"脱出マスター");
+  assert(!plan(m,0,0,change("医師"),null,["闘牛士"]).changed);
+  assert.equal(names()[0],"脱出マスター");
+ }
+});
 test("自動入力は設定順・陣営・配点を守り、同じ結果を次の半分に書き込まない",()=>{
  const m=match();
  m.rules.points=[0,1,2,3,4];

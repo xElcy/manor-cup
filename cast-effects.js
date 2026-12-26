@@ -109,7 +109,7 @@ const CastEffects=(()=>{
   const pending=[];
   let playing=[],revealedHunter="";
   function stopReveal(){
-   if(playing[0]?.key&&isHunter(playing[0])&&exit?.currentTime>=1300)revealedHunter=playing[0].name;
+   if(playing[0]?.key&&isHunter(playing[0])&&exit?.currentTime>=840)revealedHunter=playing[0].name;
    exit?.cancel();exit=null;playing=[];show.replaceChildren();
   }
   try{
@@ -188,8 +188,9 @@ const CastEffects=(()=>{
     img.addEventListener("load",ready,{once:true});ready();
    }
    show.classList.toggle("fxPair",items.length===2);
+   if(isHunter(items[0]))for(const animation of show.querySelector(".fxHunter").getAnimations({subtree:true}))animation.playbackRate=1.55;
    exit=show.animate([{opacity:0},{opacity:1,offset:.08},{opacity:1,offset:.83},{opacity:0}],
-    {duration:isHunter(items[0])?3500:pending.length?1340:items.length===2?2150:1830,fill:"forwards"});
+    {duration:isHunter(items[0])?2750:pending.length?1340:items.length===2?2150:1830,fill:"forwards"});
    exit.onfinish=e=>{
     if(e.target!==exit)return;
     stopReveal();nextBatch();

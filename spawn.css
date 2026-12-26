@@ -1,0 +1,62 @@
+#castBoard .spawn{
+ inset:0;display:grid;grid-template:126px 1fr 74px / 434px 1fr 434px;
+ padding:0 20px;overflow:hidden;color:#fff4db;text-shadow:0 2px 6px #000;
+ background:radial-gradient(ellipse at center,#8069465c,transparent 68%),linear-gradient(#090f1bee,#070c17c7 45%,#060912fa),var(--poster,none) center/cover,#0c1422;
+ font-family:"Yu Gothic UI",Meiryo,sans-serif;font-weight:700;--gilt:#e8c485
+}
+.spTitle,.spFoot{grid-column:1/-1;display:grid;grid-template-columns:434px 1fr 434px;align-items:center;text-align:center}
+.spTitle>div{display:grid;gap:3px;justify-content:center}
+.spTitle b{font-size:42px;line-height:1.2}
+.spTitle small,.spInfo small,.spFoot{font-size:19px;color:var(--gilt);letter-spacing:.15em}
+.spTitle .spTeam{height:92px;align-content:center;border-bottom:2px solid var(--accent);background:linear-gradient(0deg,var(--shadow),transparent)}
+.spTeam b{font-size:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:426px}
+.spTeam small{letter-spacing:.3em;color:var(--tint);font-family:Georgia,serif}
+.spWing{display:grid;gap:12px;padding:12px 0}
+.spRight{grid-area:2/3;grid-template-rows:repeat(4,1fr)}
+.spCard{position:relative;overflow:hidden;display:flex;align-items:center;border:1px solid #c8b18173;border-left:4px solid var(--accent);
+ background:radial-gradient(ellipse at 6% 45%,var(--shadow),#0b101ef7 72%);box-shadow:inset 0 0 24px #05091382,0 8px 15px #0005}
+.spLeft .spCard{border-left:1px solid #c8b18173;border-right:4px solid var(--accent);background:radial-gradient(ellipse at 50% 34%,var(--shadow),#090d18 79%)}
+.spLeft .spCard:before{content:"";position:absolute;inset:0;background:url(art/rose-window.svg) center 26%/150% auto no-repeat;opacity:.42}
+.spArt{position:absolute;inset:0 58% 0 0;overflow:hidden;background:radial-gradient(ellipse 70% 75% at 50% 40%,var(--accent),transparent)}
+.spLeft .spArt{inset:0 0 16%}
+.spArt img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:brightness(1.25) drop-shadow(0 0 2px var(--tint)) drop-shadow(3px 7px 8px #000b)}
+.spArt img[data-icon]{transform:scale(1.82);transform-origin:50% 10%;object-position:center top}
+.spLeft .spArt img[data-icon]{transform:scale(1.5);object-position:center 28%}
+.spInfo{position:relative;margin-left:42%;padding-left:12px;width:58%;display:grid;gap:4px;line-height:1.26;overflow:hidden}
+.spInfo small{color:#c7ccda;font-size:17px}
+.spInfo .spReady{color:var(--tint)}
+.spInfo>span{font-size:19px}
+.spInfo>b,.spInfo>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spLeft .spInfo{position:absolute;inset:auto 0 0;padding:90px 10px 42px;width:auto;text-align:center;gap:10px;margin:0;
+ background:linear-gradient(transparent,#090d18 40%)}
+.spLeft .spInfo>span{font-size:26px}
+.spawn .finalTalents{position:static;display:grid;gap:3px;color:#ffe1a9;padding-top:6px;max-width:none;border:none;background:none;box-shadow:none}
+.spawn .finalTalents strong{display:none}
+.spawn .talentName{display:flex;align-items:center;gap:6px;font-size:17px;padding:0;border:0}
+.spawn .finalTalents .talentIcon{width:25px;height:25px;background-size:cover;border-radius:50%}
+.spMap{grid-area:2/2;place-self:center;position:relative;outline:2px solid var(--gilt);outline-offset:5px;box-shadow:0 0 0 5px #0e1118,0 12px 45px #000b}
+.spMap:before,.spMap:after{content:"";position:absolute;inset:-12px;z-index:2;border:4px solid #ffe6ad;clip-path:polygon(0 0,8% 0,8% 8%,92% 8%,92% 0,100% 0,100% 8%,0 8%)}
+.spMap:after{rotate:180deg}
+.spMap>canvas,.spTiles{position:absolute;inset:0;width:100%;height:100%}
+.spMap>canvas{filter:brightness(1.2) saturate(.84)}
+.spTiles{display:grid;grid-template:repeat(var(--rows),1fr)/repeat(var(--cols),1fr)}
+.spTile{position:relative;box-shadow:inset 0 0 0 1px #ffc9788f,inset 0 0 36px #050c19ab}
+.spTile small{position:absolute;top:8px;left:8px;font:700 16px Georgia;color:#fff0cd;background:#0b101bd9;padding:3px 7px;border:1px solid #ffdaad63}
+.spSeal{position:absolute;inset:0;box-shadow:inset 0 0 0 4px var(--accent),inset 0 0 27px var(--accent)}
+.spTile[data-state="preview"] .spSeal{box-shadow:inset 0 0 0 2px var(--gilt)}
+.spSeal canvas,.spSeal i{position:absolute;top:49%;left:50%;translate:-50% -50%;height:41%;aspect-ratio:1;width:auto;border-radius:50%}
+.spSeal canvas{filter:brightness(1.22);border:3px solid #f4db9d;box-shadow:0 0 0 4px var(--shadow),0 0 22px 5px var(--accent)}
+.spSeal i{border:2px solid var(--tint);opacity:0}
+.spFoot{font:700 20px Georgia,serif}
+.spFoot span{color:var(--tint)}
+.spFoot strong{font-size:29px;color:white}
+.spFoot b{letter-spacing:.42em}
+.motionOn .spMap{animation:spUnfold .52s cubic-bezier(.22,.85,.25,1) both}
+.motionOn .spWing{animation:spWingIn .58s ease-out both}
+.motionOn .spRight{--slide:100px}
+.motionOn .spSeal.spEnter canvas{animation:spDrop .39s var(--delay) both}
+.motionOn .spSeal i{animation:spWave .52s calc(var(--delay) + .21s) both}
+@keyframes spUnfold{from{transform:perspective(1250px) rotateX(25deg) scale(.63);opacity:.15}72%{transform:scale(1.018)}}
+@keyframes spWingIn{from{transform:translateX(var(--slide,-100px));opacity:0}}
+@keyframes spDrop{0%{transform:scale(1.95);opacity:0}62%{transform:scale(.88);opacity:1}82%{transform:scale(1.09)}100%{transform:scale(1)}}
+@keyframes spWave{0%{transform:scale(.8);opacity:1;box-shadow:0 0 20px 5px var(--accent)}100%{transform:scale(2.05);opacity:0}}

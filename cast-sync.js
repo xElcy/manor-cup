@@ -6,11 +6,39 @@ const CastSync=(()=>{
   if(rows?.length!==5||rows.slice(1).some(x=>!["脱出","行方不明"].includes(x[0])))return null;
   return rows.slice(1).filter(x=>x[0]==="脱出").length;
  }
- function plan(m,i,k,reading,escapes=null){
+ // Ownership is local to the scanning tab. Never revise a manual pick or
+ // a value that has since been changed by the operator.
+ function revise(m,i,k,{picks,named,map},owned){
+  const s=m.sets[i],players=s?.details?.[k]?.players;
+  if(!players||!owned||!named||map&&s.map&&map!==s.map)return false;
+  const replacements=new Map();
+  players.forEach(({char},j)=>{
+   const name=picks[j];
+   if(!char||owned[j]!==char||!name||!named[j]||name===char||picks.includes(char))return;
+   const role=j===4?"hunter":"survivor";
+   if(players.some(p=>p.char===name)||!Catalog[role].some(c=>c.name===name))return;
+   if((s.details[k][j===4?"banH":"banS"]||"").split("、").includes(name))return;
+   replacements.set(char,name);
+  });
+  if(!replacements.size||new Set(replacements.values()).size!==replacements.size)return false;
+  if(m.bp){
+   const {entries}=Draft.read(m,i),trial=structuredClone(m);
+   const start=entries.findIndex(x=>x.k===k&&x.action==="PICK"&&replacements.has(x.value));
+   if(start<0)return false;
+   trial.sets[i].draft.length=start;
+   try{
+    for(const e of entries.slice(start))Draft.apply(trial,i,e.action==="PICK"&&replacements.has(e.value)?replacements.get(e.value):e.value);
+   }catch{return false;}
+   s.draft=trial.sets[i].draft;
+  }
+  for(const p of players)if(replacements.has(p.char))p.char=replacements.get(p.char);
+  return true;
+ }
+ function plan(m,i,k,reading,escapes=null,owned){
   const r=Score.result(m);
   if(r.next!==i||i<0||k!==Number(m.sets[i]?.halves[0]>=0))throw Error("対戦が進みました。次の映像を待っています。");
   const s=m.sets[i]??=Score.emptySet();
-  let changed=false,reason="";
+  let changed=revise(m,i,k,reading,owned),reason="";
   const {map,picks,bans}=reading;
   if(m.bp){
    // Consume only the contiguous valid prefix. Never skip a choice or replace an operator's entry.

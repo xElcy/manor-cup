@@ -6,6 +6,7 @@ const Analysis=(()=>{
  const reports=[];
  let sharing=false,areaHunter="",gameVotes=0,loadingVotes=0,lobbyVotes=0,armed=false,freeze=false;
  let outcome="",votes=0,heldResult=false,notice="",snapshot="",writePending=false;
+ let spawn,recorded,expected,owned=[],removed={};
  const studio=()=>admin&&Broadcast.active;
  function status(text){
   notice=text;
@@ -37,7 +38,8 @@ const Analysis=(()=>{
   }
   const bans=[0,1].map(j=>Array.from({length:frame.round[j?"hunter":"survivor"]??draft?.bans[j].length??0},
     (_,k)=>overrides["b"+j+"-"+k]||draft?.bans[j][k]||""));
-  return {map:overrides.map||draft?.map||"",picks,bans};
+  const named=picks.map((name,i)=>!!name&&!overrides["p"+i]&&draft?.named?.[i]&&name===draft.picks[i]);
+  return {map:overrides.map||draft?.map||"",picks,bans,named};
  }
  async function publish(escapes=null,force=false){
   if(!studio()||(!sharing&&!force)||writePending||busy)return;
@@ -50,21 +52,28 @@ const Analysis=(()=>{
   if(!force&&key===snapshot)return;
   try{
    const copy=structuredClone(m);
-   const result=CastSync.plan(copy,i,k,reading,escapes);
+   const result=CastSync.plan(copy,i,k,reading,escapes,owned);
    if(result.changed){
     writePending=true;
+    expected=decisions(copy,i,k);
+    const before=recorded;
     formBase=state;
     await commit(d=>{d.matches[d.matches.length-1]=copy;},"");
+    if(context===id&&expected===recorded)for(let j=0;j<5;j++){
+     const name=expected["p"+j];
+     if(name&&name!==before?.["p"+j]&&name===reading.picks[j]&&!overrides["p"+j])owned[j]=name;
+    }
    }
    if(id!==context&&!result.scored)return;
    snapshot=key;
    if(result.scored)status(sides[k]+"　"+escapes+"人脱出を登録しました");
    else status(result.reason?(result.reason.includes("待ち")?"同期中　":"要確認　")+result.reason:"管理・観戦画面に同期済み");
   }catch(err){status("要確認　"+err.message);}
-  finally{writePending=false;}
+  finally{writePending=false;expected=null;}
  }
  function switchTo(next,label){
   if(scene===next)return;
+  if(next!==7)spawn=null;
   scene=next;phase=label;
   draw();
  }
@@ -103,25 +112,60 @@ const Analysis=(()=>{
   ["解読進捗 (%)","板命中回数","援助回数","治療回数","牽制 (秒)"]
  ];
  function reset(){
+  spawn=null;
   areaHunter="";gameVotes=0;armed=false;freeze=false;snapshot="";outcome="";votes=0;
   draft=null;areaPicks=[];images.clear();scene=0;overrides={};history=[];phase="";
   lobbyVotes=loadingVotes=0;misses=0;previous="";track=Vision.tracker();generation++;
  }
+ function decisions(m,i,k){
+  const set=m?.sets[i],d=set?.details?.[k];
+  const result={map:set?.map||""};
+  for(const [j,p] of (d?.players||[]).entries())if(p.char)result["p"+j]=p.char;
+  for(const [j,row] of [d?.banS,d?.banH].entries())
+   for(const [n,name] of (row||"").split(/[、,，\n]+/).entries())if(name)result["b"+j+"-"+n]=name;
+  for(const [j,value] of (set?.draft||[]).entries())result["step"+j]=value;
+  return result;
+ }
  function decorate(f,id){
   if(context!==id){
    if(context?.split("/")[0]!==id.split("/")[0]){groups=[[],[]];group=0;heldResult=false;}
-   reset();context=id;frame=f;
+   reset();context=id;frame=f;recorded=null;owned=[];
    if(screen?.open&&$("#localPrior"))priorControls();
   }
-  if(sharing&&frame?.m?.bp&&f.m?.bp&&
-   (frame.m.sets[f.i]?.draft?.length||0)>(f.m.sets[f.i]?.draft?.length||0))freeze=true;
+  const now=decisions(f.m,f.i,f.k);
+  const local=expected&&JSON.stringify(now)===JSON.stringify(expected);
+  if(recorded&&!local){
+   for(const key of Object.keys(now))if(now[key]!==recorded[key])delete overrides[key];
+   const edited=Object.keys(recorded).filter(key=>recorded[key]!==""&&recorded[key]!==now[key]);
+   if(edited.length){
+    // Clear both the painted draft and pending scanner votes. A still frame
+    // of the deleted decision is not a new choice.
+    const wasReading=freeze||auto||draft||spawn||Object.keys(overrides).length;
+    if(!freeze)removed={};
+    reset();owned=[];heldResult=false;
+    for(const key of edited)if(!key.startsWith("step")&&!now[key])removed[key]=recorded[key];
+    freeze=!!wasReading&&edited.some(key=>now[key]==null||now[key]==="");
+    if(freeze)status("要確認　取り消しを反映しました。選び直すか、解析画面で読み取りを再開してください");
+   }else if(freeze&&Object.keys(now).some(key=>now[key]!==recorded[key])){
+    freeze=false;previous="";track=Vision.tracker();status("映像の確定待ち");
+   }
+  }
+  recorded=local?expected:now;
   frame=f;
+  if($("#resumeScan"))$("#resumeScan").hidden=!freeze;
+  if(freeze)return f;
   if(scene===8)return {...f,lobby:true};
   if(heldResult&&armed&&!f.done&&!f.judge)return {...f,scene:6,awaitingScore:true};
   const localPrior=f.m?.bp?[]:groups[group];
   if(!scene&&!draft&&!areaPicks.length&&!Object.keys(overrides).length&&!localPrior.length)return f;
   // Area order can change after picks. Only fill unresolved slots with unassigned names.
-  const picks=labels.map((_,i)=>overrides["p"+i]??(f.players[i]?.char||(i===4&&areaHunter)||draft?.picks[i]||""));
+  const picks=labels.map((_,i)=>{
+   const saved=f.players[i]?.char;
+   const fresh=draft?.named?.[i]&&draft.picks[i];
+   if(overrides["p"+i])return overrides["p"+i];
+   if(saved&&saved===owned[i]&&fresh&&!draft.picks.includes(saved)&&!f.players.some(p=>p.char===fresh))return fresh;
+   return saved||(i===4&&areaHunter)||draft?.picks[i]||"";
+  });
   const remaining=areaPicks.filter(name=>name&&!picks.includes(name));
   const map=overrides.map||f.map||draft?.map||"";
   const players=labels.map((_,i)=>{
@@ -132,11 +176,12 @@ const Analysis=(()=>{
   const bans=f.bans.map((a,j)=>{
    const found=draft?.bans[j]||[];
    const size=Math.max(a.length,found.length,f.round[j?"hunter":"survivor"]||0,overrides["size"+j]||0);
-   return Array.from({length:size},(_,k)=>a[k]===Draft.blankBan?Draft.blankBan:overrides["b"+j+"-"+k]??(a[k]||found[k]||""));
+   return Array.from({length:size},(_,k)=>a[k]===Draft.blankBan?Draft.blankBan:overrides["b"+j+"-"+k]||a[k]||found[k]||"");
   });
-  // Tentative highlights may populate the strip, but only confirmed picks get a cue.
+  // The hunter reveal can precede registration. Never send this cue as a lock.
   const confirmed=scene===2?evidence().picks:[];
-  return {...f,map,players,bans,confirmed,localPrior,phase:phase||f.phase,last:phase?"":f.last,n:phase?null:f.n,scene};
+  if(scene===2&&draft?.named?.[4])confirmed[4]=draft.picks[4]; // visual cue only
+  return {...f,map,players,bans,confirmed,localPrior,spawn,phase:phase||f.phase,last:phase?"":f.last,n:phase?null:f.n,scene};
  }
  function badge(p,slot,lineup=false){
   if(slot===4)return "";
@@ -188,6 +233,7 @@ const Analysis=(()=>{
   return {canvas:c,pixels:ctx.getImageData(0,0,c.width,c.height)};
  }
  function inspect(src,live=false){
+  if(!live)freeze=false;
   let {canvas,pixels}=capture(src);
   scan??=Vision.reader(Catalog);
   let res=scan(pixels,draft?.refs,!live);
@@ -195,6 +241,21 @@ const Analysis=(()=>{
   if(wide){
    res=scan(wide.pixels,draft?.refs,false);
    if(res)({canvas,pixels}=wide);
+  }
+  const resuming=freeze;
+  if(resuming){
+   // A changed selection can release the hold, but a stale frame cannot.
+   if(res?.kind!=="draft"){track.pause();return false;}
+   const stable=track(res);
+   const keys=Object.keys(removed);
+   if(!stable||!keys.length||!keys.every(key=>{
+    if(key==="map")return stable.map&&stable.map!==removed.map;
+    if(key[0]==="p")return stable.named?.[key[1]]&&!stable.picks.includes(removed[key]);
+    const row=stable.bans[key[1]];
+    return row?.[key.slice(3)]&&!row.includes(removed[key]);
+   }))return false;
+   freeze=false;status("選び直しを検出しました");
+   res=stable;
   }
   // The custom room is a display cue only. Never publish its portraits or map.
   if(res?.kind==="lobby"){
@@ -218,7 +279,7 @@ const Analysis=(()=>{
    if(cue==="glass"||gameVotes>=(live?2:1)){
     armed=true;heldResult=false;
     switchTo(1,"試合中");
-   }else if((scene===7&&misses>=(live?2:1))||([0,2,8].includes(scene)&&!heldResult&&loadingVotes>=(live?2:1))){
+   }else if((scene===7&&misses>=(live&&loadingVotes<2?4:1))||([0,2,8].includes(scene)&&!heldResult&&loadingVotes>=(live?2:1))){
     // The manager may have entered the picks without a local draft scan.
     // Without a spawn grid, require positive loading cues even with 5 picks.
     switchTo(3,"編成紹介");
@@ -228,7 +289,7 @@ const Analysis=(()=>{
    return scene===1||scene===3;
   }
   misses=gameVotes=loadingVotes=0;outcome="";votes=0;
-  if(live){
+  if(live&&!resuming){
    // A brief spawn view can disappear before a second scan. Cache only
    // local symbols here. The roster and sync still require two readings.
    if(res.kind==="area"&&scene===2)readTalents(canvas,res.icons);
@@ -237,14 +298,15 @@ const Analysis=(()=>{
   }
   if(res.kind==="draft"&&(areaPicks.length||scene===1||heldResult))reset();
   armed=true;heldResult=false;
-  const key=JSON.stringify([res.kind,res.ready,res.hunter,res.locks,res.picks,res.bans,res.map,res.phase,res.conflicts,res.icons?.map(o=>[o.name,o.talents?.map(m=>m.key)])]);
+  const key=JSON.stringify([res.kind,res.ready,res.hunter,res.locks,res.named,res.picks,res.bans,res.map,res.phase,res.conflicts,res.icons?.map(o=>[o.name,o.talents?.map(m=>m.key)])]);
   const waiting=res.kind==="draft"?res.picks.flatMap((name,j)=>!name&&!res.empty[j]?[j===4?"H":"S"+(j+1)]:[]):[];
   for(const key of Object.keys(res.conflicts||{})){
    if(key.startsWith("b")&&!overrides[key]&&frame.bans[key[1]]?.[key.slice(3)]!==Draft.blankBan)waiting.push((key[1]==="0"?"サバイバー":"ハンター")+"BAN "+(+key.slice(3)+1));
   }
   const status=waiting.length?"　要確認　"+waiting.join("・"):"　解析中";
-  if(live&&previous===key&&scene===(res.kind==="area"?7:2)){message=phase+status;publish();return true;}
+  if(live&&previous===key&&scene===2&&res.kind==="draft"){message=phase+status;publish();return true;}
   if(res.kind==="draft"){
+   spawn=null;
    areaHunter="";
    const changes=[];
    for(const [j,row] of res.bans.entries())row.forEach((v,k)=>{
@@ -254,6 +316,7 @@ const Analysis=(()=>{
    if(changes.length){history.push(changes.join(" ・ "));if(history.length>60)history.shift();}
    draft=res;phase=res.phase;
   }else{
+   spawn=res.grid?{...res.grid,canvas,checks:res.checks,names:res.icons.map(o=>o.name)}:null;
    if(res.icons.length)areaPicks=res.icons.map(o=>o.name);
    if(res.hunter)areaHunter=res.hunter;
    readTalents(canvas,res.icons);
@@ -281,7 +344,9 @@ const Analysis=(()=>{
   $("#scanOpen").textContent=flag?"自動解析中":"映像解析";
   $("#scanOpen").classList.toggle("reading",flag);
   $("#scanOpen").title="";
+  let skip=false;
   if(flag)timer=setInterval(()=>{
+   if(scene!==2&&scene!==7&&(skip=!skip))return;
    if(!video?.isConnected){clearInterval(timer);return;}
    if(!video.videoWidth||video.readyState<2){
     if(scene===8)switchTo(0,"");
@@ -295,7 +360,7 @@ const Analysis=(()=>{
     $("#scanOpen").title=sharing?notice:message;
     refresh();
    }
-  },550);
+  },285);
  }
  function dialog(title,body){
   screen=document.createElement("dialog");screen.className="analysisPanel";
@@ -377,6 +442,7 @@ const Analysis=(()=>{
    (history.length?'<details '+(open?'open':'')+'><summary>読み取り順（同時に映ったものは同じ行）</summary><ol>'+history.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol></details>':"");
   panel.oninput=e=>{
    const key=e.target.dataset.field;if(!key)return;
+   if(freeze&&!key.startsWith("a")){freeze=false;status("手動で再開しました");}
    if(key.startsWith("a")){
     const keys=talentKeys(e.target.value);
     for(const b of e.target.closest(".talentField").querySelectorAll(".talentChoices button"))
@@ -442,13 +508,15 @@ const Analysis=(()=>{
    (studio()?'<label class="scanToggle"><input id="syncScan" type="checkbox" '+(sharing?'checked':'')+'> 管理・観戦画面に自動登録</label>'+
     '<p>最新の対戦が対象です。安定したBAN、確定したPICK、4人の脱出状況から計算した得点を共有します。結果登録後は次の前後半・セットへ進みます。解析を担当するPCだけでオンにしてください。</p><div class="readSummary" id="readSync" role="status"></div>':
     '<p class="readSummary">閲覧専用です。大会に自動登録するには管理画面の「配信・同期」から開いてください。</p>')+
-   '<p>「自動」ではエリア選択を最後まで全画面で映し、ロード中に編成と人格を紹介します。試合後は結果から次戦予告に切り替わります。数字キーで 4 編成紹介 ／ 2 試合 ／ 1 自動。</p>'+
+   '<p>「自動」ではエリア選択を専用マップで映し、ロード中に編成と人格を紹介します。試合後は結果から次戦予告に切り替わります。数字キーで 4 編成紹介 ／ 2 試合 ／ 1 自動。</p>'+
+   '<button id="resumeScan" class="gold" '+(freeze?"":"hidden")+'>取り消し後の読み取りを再開</button>'+
    sourceControls(true)+'<p class="readMessage" id="readStatus" role="status"></p><details class="priorControls"><summary>グローバルBANの履歴</summary><div id="localPrior"></div></details><div id="adjust"></div>'+
    '<p>チーム・陣営とマップBANは管理画面で設定します。マップPICKは認識できた場合のみ同期します。設定と異なるBANや未検出の枠は管理画面で補ってください。</p>'+
    '<p>エリア選択で読み取れたサバイバーの最終天賦を編成紹介に表示します。最終天賦と画像は配信中のこのタブ内だけで扱います。</p>'+
    (studio()?'<button id="sendDraft" class="gold">表示中のBAN・PICKを登録</button> ':"")+
    '<button id="clearScan" class="outline">読み取りと修正をリセット</button>');
   priorControls();
+  $("#resumeScan").onclick=()=>{freeze=false;status("映像の確定待ち");$("#resumeScan").hidden=true;enable(true);$("#autoScan").checked=true;};
   if(studio()){
    status(notice||"自動登録はオフです。オンにすると映像解析も開始します。");
    $("#syncScan").onchange=e=>{

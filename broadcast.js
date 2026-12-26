@@ -248,7 +248,10 @@ const Broadcast=(()=>{
   }
   const html=choice===8?mapBoard(latest,f):choice===7?"":choice===6?waitingCard(latest,f):choice===5?graphics(latest,f):choice===4?results(latest,f):
     choice===1?live(latest,f):draftScene(latest,f,choice===3);
-  if(html!==board.last){board.innerHTML=html;board.last=html;}
+  if(choice===7&&f.spawn){
+   Spawn.paint(board,f,art,line);
+   board.last=null;
+  }else if(html!==board.last){board.innerHTML=html;board.last=html;}
   effects.update(latest,base,f,choice,!scene);
   if(!overlay)$("#castScene").value=scene;
  }

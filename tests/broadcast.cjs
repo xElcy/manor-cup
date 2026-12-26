@@ -293,11 +293,11 @@ const origin="https://cup.test/";
     g.fillStyle="white";g.fillRect(15,20,15,15);g.fillRect(15,55,15,15);
    },140);
    navigator.mediaDevices.getDisplayMedia=async()=>c.captureStream(5);
-   const picks=["気象学者","幸運児","一等航海士","呪術師","心の獣"];
+   const picks=window.scanPicks=["気象学者","幸運児","一等航海士","呪術師","心の獣"];
    window.phase="lobby";
    Vision.reader=()=>()=>phase==="lobby"?{kind:"lobby"}:phase==="area"?{kind:"area",icons:picks.slice(0,4).map((name,i)=>({name,x:5,y:5,w:40,h:80,
     talents:[...["36","0","","39"][i]].map((key,offset)=>({key,offset}))})).reverse(),hunter:window.noHunter?"":picks[4],ready:true}:
-    ["pick","lock"].includes(phase)?{kind:"draft",map:"罪の森",picks:[...picks.slice(0,4),""],empty:[],locks:[true,true,true,true,false],
+    ["pick","lock"].includes(phase)?{kind:"draft",map:"罪の森",picks:[...picks.slice(0,4),""],empty:[],locks:[true,true,true,true,false],named:[true,true,true,true,false],
      bans:[["野人","骨董商","弓使い","航空エンジニア"],[]],phase:phase==="pick"?"サバイバー天賦":"天賦確定"}:null;
    Vision.scene=()=>phase;
    Vision.summary=()=>phase==="result"?{kind:"summary",rows:[["",""],["脱出"],["行方不明"],["脱出"],["行方不明"]]}:null;
@@ -366,6 +366,22 @@ const origin="https://cup.test/";
   await advance("pick",".onStrip");
   await advance("loading",".onLineup");
   await advance("game",".onScore");
+  await advance("pick",".onStrip");
+  const last=record.matches.at(-1);
+  await studio.waitForFunction(()=>state.matches.at(-1).sets[0].details?.[1]?.players[3]?.char==="呪術師");
+  const prevWrites=writes;
+  Draft.apply(last,0,null,true);record.rev++;
+  await studio.waitForFunction(r=>state.rev===r,record.rev);
+  await studio.waitForTimeout(1600);
+  assert.equal(writes,prevWrites);
+  assert.doesNotMatch(await studio.innerText(".onStrip"),/呪術師/);
+  await studio.evaluate(()=>window.scanPicks[3]="闘牛士");
+  await studio.waitForFunction(()=>state.matches.at(-1).sets[0].details[1].players[3].char==="闘牛士");
+  await studio.evaluate(()=>window.scanPicks[3]="脱出マスター");
+  await studio.waitForFunction(()=>state.matches.at(-1).sets[0].details[1].players[3].char==="脱出マスター");
+  assert.doesNotMatch(await studio.innerText(".onStrip"),/闘牛士/);
+  assert.match(await studio.innerText(".onStrip"),/脱出マスター/);
+  console.log("Live undo, stale capture, changed OCR and correction sync OK");
   console.log("Studio sync, lineup, area hunter, glass and single score OK");
   assert.deepEqual(errors,[]);console.log("viewer-only, capture, fullscreen, updates, swap, stop, victory OK");
  }finally{await browser.close();}

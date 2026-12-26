@@ -278,7 +278,7 @@ const origin="https://cup.test/";
    navigator.mediaDevices.getDisplayMedia=async()=>c.captureStream(5);
    const picks=["気象学者","幸運児","一等航海士","呪術師","心の獣"];
    window.phase="lobby";
-   Vision.reader=()=>()=>phase==="lobby"?{kind:"lobby"}:phase==="area"?{kind:"area",icons:picks.slice(0,4).map(name=>({name,x:5,y:5,w:40,h:80})),hunter:picks[4]}:
+   Vision.reader=()=>()=>phase==="lobby"?{kind:"lobby"}:phase==="area"?{kind:"area",icons:picks.slice(0,4).map(name=>({name,x:5,y:5,w:40,h:80})),hunter:window.noHunter?"":picks[4],ready:true}:
     ["pick","lock"].includes(phase)?{kind:"draft",map:"罪の森",picks:[...picks.slice(0,4),""],empty:[],locks:[true,true,true,true,false],
      bans:[["野人","骨董商","弓使い","航空エンジニア"],[]],phase:phase==="pick"?"サバイバー天賦":"天賦確定"}:null;
    Vision.scene=()=>phase;
@@ -301,6 +301,7 @@ const origin="https://cup.test/";
   await advance("area",'#castStage[data-scene="7"]');
   assert.equal(await studio.innerHTML("#castBoard"),"");
   await advance("loading",".onLineup .talentIcon");
+  assert.equal(await studio.locator(".fxLate .fxHeart").count(),1);
   assert.match(await studio.innerText(".onHunter .onLabel"),/海\s*心の獣/);
   await advance("glass",".onScore");
   assert.match(await studio.innerText(".liveNames"),/海/);
@@ -317,6 +318,18 @@ const origin="https://cup.test/";
   assert.equal(await studio.locator(".castWaiting").count(),1);
   assert.equal(writes,3);
   await advance("pick",".onStrip");
+  await studio.evaluate(()=>{window.noHunter=true});
+  await advance("area",'#castStage[data-scene="7"]');
+  await studio.waitForTimeout(1550);
+  assert.equal(await studio.innerHTML("#castBoard"),"");
+  await advance("loading",".onLineup .talentIcon");
+  assert.match(await studio.innerText(".onHunter .onLabel"),/未判定/);
+  assert.equal(await studio.locator(".fxLate").count(),0);
+  await advance("glass",".onScore");
+  // Losing the area frame entirely must not strand a partially read draft.
+  await advance("pick",".onStrip");
+  await advance("loading",".onLineup");
+  await advance("game",".onScore");
   console.log("Studio sync, lineup, area hunter, glass and single score OK");
   assert.deepEqual(errors,[]);console.log("viewer-only, capture, fullscreen, updates, swap, stop, victory OK");
  }finally{await browser.close();}

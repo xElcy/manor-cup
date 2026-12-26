@@ -1,5 +1,7 @@
 /* All lengths are in the 1920 × 1080 stage coordinate space. */
 #castEffects,.fxCut,.fxShow{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#castEffects{z-index:3}
+#castSignal{z-index:4}
 .fxCut i{position:absolute;left:0;top:-10%;width:100%;height:120%;background:linear-gradient(90deg,#241f24,#10111a 68%,#312227);border-right:10px solid #c49b66;animation:fxSweep .46s cubic-bezier(.65,.04,.29,.96) both}
 .fxCut i:nth-child(2){width:18%;background:#6f242a;border:3px solid #dbbc82;animation-delay:45ms}
 .fxCut i:last-child{width:3%;background:#e5ce9c;animation-delay:75ms}
@@ -52,3 +54,43 @@
 @keyframes fxGlint{0%,100%{opacity:0;transform:scale(.04)}40%{opacity:1;transform:scale(1.45)}}
 @keyframes fxSlide{from{opacity:0;transform:translateX(130px)}to{opacity:1;transform:none}}
 #castStage:not(.motionOn) #castEffects{display:none}
+/* Two pulses, a fractured pane and a full-frame hunter title. */
+.fxShow:has(.fxHunter){bottom:0;background:none}
+.fxHunter{width:1920px;height:1080px;overflow:hidden;text-align:center}
+.fxHunter:before,.fxHunter:after{display:none}
+.fxPulse,.fxGlass,.fxHuntBackdrop,.fxHuntWord,.fxHuntName,.fxHuntHead,.fxHunter .fxPortrait{position:absolute;inset:0;width:100%;height:100%}
+.fxPulse{display:grid;place-items:center;background:radial-gradient(ellipse,#13000783 5%,#43000fc2 39%,#a5031ae6 77%,#190006);animation:fxPressure 1.18s both}
+.fxPulse:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse,#19000d 2%,#650414 29%,#ea112690 53%,#1f0006 90%);animation:fxRed 1.06s both}
+.fxHeart{position:relative;width:344px;filter:drop-shadow(0 0 32px #ff2a33c9) drop-shadow(0 14px 10px #18010c);animation:fxBeat 1.08s both}
+@keyframes fxPressure{0%{opacity:.16}26%{opacity:.75}44%{opacity:.62}78%,90%{opacity:1}100%{opacity:0}}
+@keyframes fxRed{0%,44%{opacity:0}26%{opacity:.5}85%,100%{opacity:1}}
+@keyframes fxBeat{0%{opacity:0;scale:.57}19%{opacity:1;scale:1.15}30%{scale:.86}39%{scale:1}51%{scale:.87}71%{scale:1.38}83%{scale:1.13}94%{opacity:1;scale:1.27}100%{opacity:0;scale:1.54}}
+.fxGlass{overflow:visible;stroke-linejoin:round}
+.fxFracture{fill:none;stroke:#ffeae2;stroke-width:2.6;animation:fxBreak .13s 1.04s both}
+.fxFracture path{stroke-dasharray:1;animation:fxCrack .35s cubic-bezier(.12,.87,.3,1) both}
+@keyframes fxCrack{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes fxBreak{from{opacity:1}to{opacity:0}}
+.fxSplinters polygon{stroke:#ffdce4;stroke-width:1.8;transform-box:fill-box;transform-origin:center;animation:fxShatter 1.12s var(--delay) cubic-bezier(.08,.54,.23,1) both}
+@keyframes fxShatter{0%{opacity:0}6%{opacity:1}65%{opacity:.82}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--turn)) rotateY(82deg) scale(1.34)}}
+.fxHuntBackdrop{background:radial-gradient(ellipse at 50% 41%,#ff9071 0%,#ab1025c9 30%,#2d0013dd 59%,#07050bec 79%),var(--poster,none) center/cover,#170810;animation:fxCurtain .24s .94s both}
+.fxHuntBackdrop:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(117deg,transparent 0 9px,#2108101a 10px 12px);box-shadow:inset 0 0 150px 48px #06030b}
+.fxHuntWord{top:220px;height:auto;font:900 480px Georgia,serif;fill:#ffb7995c;stroke:#ffc3a6a8;stroke-width:1.7;animation:fxCarve 1s 1.04s both}
+.fxHunter .fxPortrait{clip-path:none;animation:fxCurtain .17s 1.08s both}
+.fxHunter .fxPortrait img{left:20%;top:12%;width:60%;height:73%;filter:drop-shadow(0 0 3px #ffd1a9) drop-shadow(0 8px 44px #10020dcc)}
+.fxHunter .fxPortrait img[data-icon]{left:10%;top:5%;width:80%;height:157%}
+.fxHuntHead{display:flex;align-items:center;justify-content:center;gap:40px;top:54px;height:48px;letter-spacing:.36em;font:700 38px Georgia,serif;color:#ffdfc4;text-shadow:0 3px 8px #09050b;animation:fxCurtain .36s 1.24s both}
+.fxHuntHead:before,.fxHuntHead:after{content:"";width:490px;height:2px;background:linear-gradient(90deg,transparent,#f7b79b)}
+.fxHuntHead:after{rotate:180deg}
+.fxHuntName{background:linear-gradient(transparent 54%,#0d050bd1 78%,#09030a 98%);display:flex;align-items:center;justify-content:end;flex-direction:column;padding-bottom:74px;animation:fxCurtain .22s 1s both}
+.fxHunter .fxName{font:900 104px/1.25 var(--serif);letter-spacing:.1em;padding-left:.1em;color:#fff4de;text-shadow:0 4px 18px #000,0 0 48px #f02031;animation:fxStamp .53s 1.23s both}
+.fxHunter .fxTeam{border:0;width:auto;max-width:1450px;color:#ffd0b8;font:700 36px var(--serif);letter-spacing:.12em;animation:fxCurtain .4s 1.38s both}
+@keyframes fxCarve{0%{opacity:0;scale:1.42}40%{opacity:1;scale:.99}100%{opacity:.84;scale:1}}
+@keyframes fxCurtain{from{opacity:0}to{opacity:1}}
+/* A late hunter read during spawn selection is revealed inside the lineup. */
+.fxShow:has(.fxLate){inset:120px 0 120px 960px;background:none}
+.fxLate{position:absolute;inset:0}
+.fxLate .fxGlass{width:1500px;left:-270px}
+.fxLate .fxHeart{width:252px}
+#castStage.motionOn .onLineup .onHunter:has(.onPlayer img) .onPlayer:after{background:linear-gradient(112deg,transparent 36%,#ffc28488 50%,transparent 64%);animation:fxFoil .98s .3s both}
+#castStage.motionOn .onLineup .onHunter:has(.onPlayer img):after{content:"HUNTER PICK";position:absolute;inset:0 0 auto;text-align:center;letter-spacing:.24em;color:#ffe1a2;font:900 32px Arial;padding:20px;background:linear-gradient(90deg,transparent,#190912e6,transparent);animation:fxTitle 2s both}
+@keyframes fxTitle{0%,100%{opacity:0;translate:0 -30px}20%,78%{opacity:1;translate:none}}

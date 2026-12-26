@@ -24,14 +24,14 @@ const root=path.resolve(__dirname,".."),preview=process.env.MANOR_PREVIEW;
   await p.goto("https://cup.test/?view=cast#~"+"W".repeat(22),{waitUntil:"domcontentloaded"});
   await p.waitForSelector("#castMotion");
   const cards=p.locator(".fxCard");
-  const snap=async name=>{
+  const snap=async (name,time=850)=>{
    if(!preview)return;
-   await p.evaluate(async()=>{
+   await p.evaluate(async time=>{
     for(const a of document.querySelector("#castEffects").getAnimations({subtree:true})){
-     a.pause();a.currentTime=850;
+     a.pause();a.currentTime=time;
     }
     await Promise.all([...document.querySelectorAll(".fxPortrait img")].map(i=>i.decode().catch(()=>{})));
-   });
+   },time);
    await p.locator("#castStage").screenshot({path:path.join(preview,name+".png")});
   };
   await p.evaluate(()=>{
@@ -61,12 +61,20 @@ const root=path.resolve(__dirname,".."),preview=process.env.MANOR_PREVIEW;
   assert.equal(await p.innerText(".fxAction"),"PICK");
   assert.equal(await p.innerText(".fxTeam"),"白夜");
   await snap("pick");
-  await p.evaluate(()=>updateCast("一等航海士","医師"));
+  await p.evaluate(()=>{
+   for(const a of document.querySelector(".fxShow").getAnimations())a.finish();
+  });
+  await p.waitForSelector(".fxCard",{state:"detached"});
+  await p.evaluate(()=>updateCast("幸運児","医師","一等航海士"));
   assert.equal(await cards.count(),2);
+  assert.deepEqual(await p.locator(".fxName").allTextContents(),["幸運児","一等航海士"]);
   await snap("pair");
+  await p.evaluate(()=>{for(const a of document.querySelector(".fxShow").getAnimations())a.finish();});
+  await p.waitForSelector(".fxBan");
+  assert.equal(await p.innerText(".fxName"),"医師");
   await p.keyboard.press("4");assert.equal(await cards.count(),0);
   await p.keyboard.press("3");assert.equal(await cards.count(),0);
-  await p.keyboard.press("e");await p.evaluate(()=>updateCast("傭兵"));
+  await p.keyboard.press("e");await p.evaluate(()=>updateCast("傭兵","庭師"));
   assert.equal(await cards.count(),0);
   await p.keyboard.press("e");
   await p.click("#castPreview");assert.equal(await cards.count(),1);
@@ -84,14 +92,21 @@ const root=path.resolve(__dirname,".."),preview=process.env.MANOR_PREVIEW;
    const decorate=Analysis.decorate;
    Analysis.decorate=(...args)=>{
     const f=decorate(...args),players=structuredClone(f.players);
-    players[4].char="写真家";
-    return {...f,players,scene:2,confirmed:[null,null,null,null,window.locked?"写真家":null]};
+    players[4].char="書記官";
+    return {...f,players,scene:2,confirmed:[null,null,null,null,window.locked?"書記官":null]};
    };
    updateCast();
   });
   assert.equal(await cards.count(),0);
   await p.evaluate(()=>{window.locked=true;updateCast();});
-  assert.equal(await p.innerText(".fxName"),"写真家");
+  assert.equal(await p.innerText(".fxHunter .fxName"),"書記官");
+  assert.match(await p.innerText(".onHunter .onLabel"),/書記官/);
+  assert.equal(await p.locator(".fxHeart").count(),1);
+  assert.equal(await p.locator(".fxSplinters polygon").count(),51);
+  assert.equal(await p.locator(".fxHalo").count(),0);
+  await snap("hunter-pulse",800);
+  await snap("hunter-break",1270);
+  await snap("hunter",2290);
   assert.equal(await p.innerText(".fxTeam"),"紅蓮");
   assert(await p.evaluate(()=>{
    const el=document.querySelector(".fxCard");window.locked=false;updateCast();window.locked=true;updateCast();

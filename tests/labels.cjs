@@ -1,0 +1,38 @@
+// Local synthetic labels only. No portraits or player screenshots are needed.
+const {chromium}=require("playwright"),assert=require("node:assert/strict"),path=require("node:path");
+(async()=>{
+ const browser=await chromium.launch({channel:"chrome",headless:true});
+ try{
+  const p=await browser.newPage();
+  for(const file of ["catalog","vision-data","vision"])await p.addScriptTag({path:path.resolve(__dirname,"..",file+".js")});
+  const rows=await p.evaluate(()=>{
+   const scan=Vision.reader(Catalog);
+   const c=document.createElement("canvas"),ctx=c.getContext("2d",{willReadFrequently:true});
+   const names=["気象学者","幸運児","一等航海士","呪術師"];
+   function read(width,hunter,borders=true,shift=0){
+    const scale=width/1918;c.width=width;c.height=Math.round(935*scale);
+    ctx.scale(scale,scale);ctx.fillStyle="#162938";ctx.fillRect(0,0,1918,935);
+    ctx.lineWidth=2;ctx.strokeStyle="#cde";ctx.fillStyle="white";ctx.textAlign="center";
+    [294,477,656,839,1401].forEach((cx,i)=>{
+     if(borders&&i!==4)ctx.strokeRect(cx-79,603,158,158);
+     ctx.font='bold 24px Meiryo';
+     ctx.fillText(i===4?hunter:names[i],cx+(i===4?shift:0),789);
+     ctx.font='bold 22px Meiryo';
+     ctx.fillText(i===4?"写真家":"User"+i,cx,823);
+    });
+    return scan(ctx.getImageData(0,0,c.width,c.height))?.picks;
+   }
+   const drafts=[read(1918,"書記官"),read(1280,"「書記官」",true,30),read(1918,"キーガン"),read(1918,"書記官",false),read(1280,"未選択")];
+   c.width=1918;c.height=935;ctx.fillStyle="#152334";ctx.fillRect(0,0,c.width,c.height);
+   ctx.lineWidth=3;ctx.strokeStyle="#dee";
+   for(let j=0;j<4;j++){
+    ctx.strokeRect(566+j*248,80,1,720);
+    ctx.strokeRect(566,80+j*240,744,1);
+   }
+   return {drafts,grid:scan(ctx.getImageData(0,0,c.width,c.height))?.kind};
+  });
+  console.log(rows);
+  rows.drafts.forEach((r,i)=>assert.deepEqual(r,["気象学者","幸運児","一等航海士","呪術師",i===4?"":"書記官"]));
+  assert.equal(rows.grid,"area");
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

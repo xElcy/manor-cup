@@ -181,7 +181,7 @@ const Broadcast=(()=>{
     (j===4?n.role==="hunter":n.role==="survivor"&&players.slice(0,4).filter(x=>x.char).length===j);
    return `<div class="onPlayer ${focus?"hot":""}">${art(name)}
     <em>${j===4?"HUNTER":"SURVIVOR "+pad(j+1)}</em>
-    ${Analysis.badge(p)}<div class="onLabel">${p?.name?`<small>${line(p.name,11)}</small>`:""}${line(name||"選択待ち",12)}</div>
+    ${Analysis.badge(p)}<div class="onLabel">${p?.name?`<small>${line(p.name,11)}</small>`:""}${line(name||(lineup?"未判定":"選択待ち"),12)}</div>
    </div>`;
   }
   const group=`<div class="onFour club${side}">${[0,1,2,3].map(j=>portrait(players[j],j)).join("")}</div>`;
@@ -381,7 +381,7 @@ const Broadcast=(()=>{
    <button id="scanOpen" class="outline">${admin?"映像解析・同期":"映像解析"}</button>
    <button id="statsOpen" class="outline">試合後分析</button>
    <button id="castMotion" class="outline" title="演出の切り替え（E）">演出 ON</button>
-   <button id="castPreview" class="text" title="配信にも映ります。押すたびにBANとPICKを交互に確認">演出確認</button>
+   <button id="castPreview" class="text" title="配信にも映ります。BAN → サバイバーPICK → ハンターPICK の順に確認">演出確認</button>
    <button id="castFull" class="outline">全画面</button><span id="castInfo" role="status">第五人格の観戦ウィンドウを選択 → 全画面 → Discordでこのウィンドウを共有</span>
    <button id="castOBS" class="text">OBS用URLをコピー</button></div>`}
    <div id="castHost"><div id="castStage">

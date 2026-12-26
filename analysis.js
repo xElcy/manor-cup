@@ -4,7 +4,7 @@ const Analysis=(()=>{
  let video,draw,scan,frame,context,screen,auto=false,timer,misses=0,previous="",track=Vision.tracker();
  let draft,areaPicks=[],images=new Map(),scene=0,phase="",overrides={},history=[],message="",generation=0;
  const reports=[];
- let sharing=false,areaHunter="",introAt=0,gameVotes=0,lobbyVotes=0,armed=false,freeze=false;
+ let sharing=false,areaHunter="",gameVotes=0,lobbyVotes=0,armed=false,freeze=false;
  let outcome="",votes=0,heldResult=false,notice="",snapshot="",writePending=false;
  const studio=()=>admin&&Broadcast.active;
  function status(text){
@@ -17,8 +17,13 @@ const Analysis=(()=>{
   const inArea=areaPicks.length>0,seen=draft?.picks||[];
   // In the split order, the following ban is also evidence that the previous picks are locked.
   const round=frame.m?.bp?Draft.round(frame.m.rules||Draft.base(),frame.i,frame.m.bo):null;
-  const split=round&&/^ssh*SSsSsSH$/.test(Draft.order(round));
-  const settled=split?(draft?.bans[0]?.[3]?3:draft?.bans[0]?.[2]?2:0):0;
+  const order=round?Draft.order(round):"ssSSsSsSH";
+  let settled=0,slots=0,banIndex=0;
+  for(const step of order){
+   if(step==="S")slots++;
+   if(step==="s"&&draft?.bans[0]?.[banIndex++])settled=slots;
+  }
+  if(["サバイバー天賦","サバイバー確定","ハンター天賦","天賦確定"].includes(draft?.phase))settled=4;
   const picks=labels.map((_,i)=>{
    const manual=overrides["p"+i];
    if(manual)return manual;
@@ -61,7 +66,6 @@ const Analysis=(()=>{
  function switchTo(next,label){
   if(scene===next)return;
   scene=next;phase=label;
-  if(next===3)introAt=Date.now();
   draw();
  }
  function remember(data,canvas){
@@ -94,7 +98,7 @@ const Analysis=(()=>{
   ["解読進捗 (%)","板命中回数","援助回数","治療回数","牽制 (秒)"]
  ];
  function reset(){
-  areaHunter="";introAt=0;gameVotes=0;armed=false;freeze=false;snapshot="";outcome="";votes=0;
+  areaHunter="";gameVotes=0;armed=false;freeze=false;snapshot="";outcome="";votes=0;
   draft=null;areaPicks=[];images.clear();scene=0;overrides={};history=[];phase="";
   lobbyVotes=0;misses=0;previous="";track=Vision.tracker();generation++;
  }
@@ -185,10 +189,11 @@ const Analysis=(()=>{
    if(cue==="glass"||gameVotes>=(live?2:1)){
     armed=true;heldResult=false;
     switchTo(1,"試合中");
-   }else if(scene===7&&misses>=(live?2:1)||scene===2&&misses>=(live?5:1)&&(draft?.locks?.every(Boolean)||phase==="ハンター天賦")){
+   }else if(scene===7&&misses>=(live?2:1)||
+    scene===2&&misses>=(live?5:1)&&(draft?.picks.filter(Boolean).length>=3||phase.includes("天賦")||phase==="ハンター PICK")){
+    // Missing characters must not block the loading screen, even if the
+    // area screen was too brief to recognise. Only glass or game ends it.
     switchTo(3,"編成紹介");
-   }else if(scene===3&&Date.now()-introAt>30000){
-    switchTo(1,"試合中");
    }
    if(live&&armed&&!heldResult)publish();
    message=scene===1?"試合表示中":scene===3?"編成紹介":"BAN・PICK／エリア選択の映像を待っています";
@@ -218,7 +223,7 @@ const Analysis=(()=>{
    if(changes.length){history.push(changes.join(" ・ "));if(history.length>60)history.shift();}
    draft=res;phase=res.phase;
   }else{
-   areaPicks=res.icons.map(o=>o.name);
+   if(res.icons.length)areaPicks=res.icons.map(o=>o.name);
    if(res.hunter)areaHunter=res.hunter;
    res.icons.forEach(box=>{
     if(box.name&&areaPicks.filter(x=>x===box.name).length===1)images.set(box.name,crop(canvas,box));

@@ -98,14 +98,35 @@ function row(im,x1,x2,y1,y2,min,max,r,count=0){
  }
  return [];
 }
-function boxes(im,frame){
+// A darkened card often loses its border, while the character line is still
+// readable. Find the first aligned row above the player IDs, never the IDs.
+function labelRow(im,{w,t,h},dict){
+ if(!dict||w<560)return;
+ const centers=[.156,.249,.342,.435];
+ let start=0;
+ for(let y=Math.floor(t+h*.73);y<t+h*.922;y++){
+  const lit=centers.filter(cx=>{
+   let n=0;
+   for(let x=(cx-.027)*w;x<(cx+.027)*w;x+=2)if(gray(im,x,y)>105)n++;
+   return n>=Math.max(2,.0018*w);
+  }).length;
+  if(lit>=3){start||=y;continue;}
+  const height=y-start,cy=(y+start)/2;start=0;
+  if(height<.012*h||height>.036*h)continue;
+  const s=w*(cy<t+.84*h ? .082 : .073);
+  const slots=centers.map(cx=>({x:cx*w-s/2,y:cy-1.13*s,s,estimated:true}));
+  if(slots.filter(({x,y})=>readLabel(im,x,y,s,dict,false).score>.59).length>=3)return slots;
+ }
+}
+function boxes(im,frame,dict){
  const {w,t,r}=frame;
- const sv=row(im,.03*w,.505*w,t+520*r,t+850*r,114,190,r,4);
+ let sv=row(im,.03*w,.505*w,t+520*r,t+850*r,114,190,r,4);
+ if(!sv.length)sv=labelRow(im,frame,dict)||[];
  if(!sv.length)return;
  const {y,s}=sv[0];
  let hu=row(im,.55*w,.93*w,y-6*r,y+s+6*r,s/r-5,s/r+5,r,0);
  // The right frame fades during talent selection. The name stays centred on the column.
- if(hu.length!==1)hu=[{x:w*.73-s/2,y,s,estimated:true}];
+ if(hu.length!==1||Math.abs(hu[0].x+s/2-w*.73)>.06*w)hu=[{x:w*.73-s/2,y,s,estimated:true}];
  const bans=[.5,.015].map(l=>row(im,l*w,(l+.485)*w,t+295*r,t+500*r,70,116,r));
  return {picks:[...sv,...hu],bans};
 }
@@ -162,7 +183,9 @@ function fonts(catalog){
   ctx.fillStyle="white";
   const cells=[];
   for(const name of names){
-   for(const label of (map?["【"+name+"】 へ向かう","【"+name+"】へ向かう"]:[name,"「"+name+"」"])){
+   const labels=map?["【"+name+"】 へ向かう","【"+name+"】へ向かう"]:[name,"「"+name+"」"];
+   if(name==="書記官")labels.push("キーガン");
+   for(const label of labels){
     for(const font of ['500 38px "Yu Gothic UI", sans-serif','bold 32px Meiryo, sans-serif']){
      const x=(cells.length%2)*600,y=Math.floor(cells.length/2)*64;
      ctx.font=font;ctx.fillText(label,x+12,y+47);cells.push({x,y,name});
@@ -188,8 +211,18 @@ function readName(sig,dict){
 // Long names may run into both neighbours. Try centred groups of complete
 // strokes instead of cutting all five labels to the width of a portrait.
 function readLabel(im,x,y,s,dict,ban,hunter=false){
+ const best=labelAt(im,x,y,s,dict,ban,hunter,.13);
+ if(!dict||ban||best.score>=.7)return best;
+ // Search within the character line only. The following row is a player ID.
+ for(const offset of [.09,.17]){
+  const other=labelAt(im,x,y,s,dict,ban,hunter,offset);
+  if(other.score>Math.max(.52,best.score))Object.assign(best,other);
+ }
+ return best;
+}
+function labelAt(im,x,y,s,dict,ban,hunter,offset){
  if(!dict)return {name:"",score:0};
- const cx=x+s*.5,cy=y+s*1.13;
+ const cx=x+s*.5,cy=y+s*(1+offset);
  const spans=ink(im,cx,cy,s*(hunter?2.55:ban?1.65:1.86),s*.194).filter(o=>o.b-o.y>1);
  let best=.42,name="";
  for(let i=0;i<spans.length&&spans[i].x<cx;i++){
@@ -210,10 +243,10 @@ function readLabel(im,x,y,s,dict,ban,hunter=false){
    }
   }
  }
- if(hunter){
+ if(hunter&&offset===.13){
   // With no neighbours, use the whole line too, including corner brackets.
-  for(const dy of [.125,.145]){
-   const sig=word(im,cx,y+s*(1+dy),s*2.55,s*.2);
+  for(const dy of [.125,.145,.09,.17]){
+   const sig=word(im,cx,y+s*(1+dy),s*3.15,s*.19);
    if(!sig)continue;
    for(const t of dict){
     const d=Math.abs(Math.log(sig.ratio/t.ratio));
@@ -227,7 +260,8 @@ function readLabel(im,x,y,s,dict,ban,hunter=false){
 }
 // Portrait scores are correlations, not probabilities. A weak resemblance
 // must not suppress a legible label, particularly in a dimmed BAN row.
-function reconcile(face,text){
+function reconcile(face,text,pick){
+ if(pick&&text.name&&text.score>=.68)return text.name;
  if(!face.name||face.name===text.name)return text.name;
  if(!text.name)return face.score>=.80?face.name:"";
  if(face.score<.83)return text.name;
@@ -245,6 +279,17 @@ function area(im,{w,t,r}){
  const top=tops.find(a=>[1,2,3].every(j=>tops.some(b=>Math.abs(b.i-a.i-145*j*r)<5*r)));
  if(!top)return;
  return Array.from({length:4},(_,i)=>({x:x+4*r,y:top.i+(5+145*i)*r,s:86*r}));
+}
+// Even if names or the right-hand roster are obscured, the spawn grid is
+// enough to identify this scene. Require both axes to avoid draft frames.
+function spawnGrid(im,{w,t,h,r}){
+ function aligned(lines,step){
+  const strong=lines.filter(l=>l.v>.47);
+  return strong.some(l=>[1,2].every(i=>strong.some(o=>Math.abs(o.i-l.i-step*i)<step*.08)));
+ }
+ const columns=edges(im,.17*w,.83*w,t+.16*h,t+.8*h,true,r);
+ return (aligned(columns,248*r)||aligned(columns,w*.13))&&
+  aligned(edges(im,.32*w,.66*w,t+.04*h,t+.92*h,false,r),240*r);
 }
 const cols=[687,917,1104,1334,1553];
 const scoreCells=[[1301,100],[475,659],[795,659],[1120,659],[1450,659]];
@@ -270,7 +315,7 @@ function tracker(){
   if(stable?.kind!==next.kind)stable=null;
   const vote=(v,p,old)=>v&&v===p?v:old||"";
   if(next.kind==="area"){
-   const icons=next.icons.map((o,i)=>({...o,name:vote(o.name,prev.icons[i].name,stable?.icons[i].name)}));
+   const icons=next.icons.map((o,i)=>({...o,name:vote(o.name,prev.icons[i]?.name,stable?.icons[i]?.name)}));
    return stable={...next,icons,hunter:vote(next.hunter,prev.hunter,stable?.hunter),ready:next.ready&&prev.ready};
   }
   if(next.map&&next.map===prev.map&&stable?.map&&stable.map!==next.map)stable=null;
@@ -352,18 +397,19 @@ function lobby(im,{w,t,h}){
 function reader(catalog){
  let dict;
  function scan(im,previous=[],allowInset=true){
-  const fr=active(im),{w,t,r}=fr,b=boxes(im,fr);
+  if(!dict&&catalog)dict=fonts(catalog);
+  const fr=active(im),{w,t,r}=fr,b=boxes(im,fr,dict?.[0]);
   if(!b){
    const cards=area(im,fr);
    if(!cards){
     if(lobby(im,fr))return {kind:"lobby"};
+    if(spawnGrid(im,fr))return {kind:"area",icons:[],hunter:"",ready:false};
     const inner=allowInset&&insetFrame(im);
     if(!inner)return;
     const found=scan(inner,previous,false);
     if(found?.icons)for(const o of found.icons){o.x+=inner.x;o.y+=inner.y;}
     return found;
    }
-   if(!dict&&catalog)dict=fonts(catalog);
    const lib=[...previous,...samples];
    const icons=cards.map(({x,y,s})=>{
     const v=norm(patch(im,x,y,s));
@@ -375,7 +421,8 @@ function reader(catalog){
    // Area selection puts the hunter on the left. The second line is the character,
    // not the account name. Its baseline is relative to the survivor card stack.
    const y=cards[0].y+354*r;
-   const hunter=readName(word(im,w*.105,y,254*r,30*r),dict?.[1]);
+   const hunter=readName(word(im,w*.105,y,254*r,30*r),dict?.[1])||
+    readName(word(im,w*.105,y+4*r,310*r,34*r),dict?.[1]);
    const ready=cards.every(box=>{
     let green=0;
     for(let j=80;j<119;j+=2)for(let i=211;i<258;i+=2){
@@ -386,7 +433,6 @@ function reader(catalog){
    });
    return {kind:"area",icons,hunter,ready};
   }
-  if(!dict&&catalog)dict=fonts(catalog);
   const refs=[],empty=[],conflicts={};
   function read({x,y,s},role,ban,index){
    const v=norm(patch(im,x,y,s));
@@ -398,7 +444,7 @@ function reader(catalog){
     }
    }
    const text=readLabel(im,x,y,s,dict?.[role],ban,role===1&&!ban);
-   const decision=reconcile(face,text);
+   const decision=reconcile(face,text,!ban);
    if(decision===null)conflicts[ban?"b"+role+"-"+index:"p"+index]={face:face.name,text:text.name};
    const label=decision||"";
    if(!ban)empty.push(label==="未選択");

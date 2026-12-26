@@ -51,6 +51,51 @@ const CastEffects=(()=>{
     <path d="M55 91a10 10 0 1 1 10 0l3 16H52Z" fill="#180c13"/>
    </svg>`;
  }
+ // Shared vertices keep the glass intact until the impact. Split each
+ // irregular sector into three pieces that tumble away independently.
+ function glass(){
+  const count=17;
+  const spokes=Array.from({length:count},(_,i)=>{
+   const a=2*Math.PI*(i+.15*Math.sin(i*43))/count;
+   return [0,60,128,223,351,528,796,1350].map((r,j)=>{
+    const theta=a+Math.sin(i*59+j*41)*.068,d=r*(1+.20*Math.sin(i*11+j*22));
+    return [Math.round(960+Math.cos(theta)*d),Math.round(514+Math.sin(theta)*d)];
+   });
+  });
+  let pieces="",lines="";
+  spokes.forEach((ray,i)=>{
+   const j=(i+1)%count,right=spokes[j];
+   const joins=[0,1+i%2,3+i%3,7];
+   const other=[0,1+j%2,3+j%3,7];
+   let path="M"+ray.join("L");
+   for(let k=0;k<3;k++){
+    const a=joins[k],b=joins[k+1],lo=other[k],hi=other[k+1];
+    const points=[...ray.slice(a,b+1),...right.slice(lo,hi+1).reverse()];
+    const angle=2*Math.PI*(i+.5)/count,dist=620+((i*113+k*37)%520);
+    const dx=Math.round(Math.cos(angle)*dist),dy=Math.round(Math.sin(angle)*dist*.78);
+    pieces+=`<polygon points="${points.join(" ")}" fill="url(#fxGlass)" style="--dx:${dx}px;--dy:${dy}px;--turn:${(i*43+k*79)%180-90}deg;--delay:${1040+k*30+i%5*13}ms"/>`;
+    if(k<2)path+="M"+ray[b]+"L"+right[hi];
+   }
+   lines+=`<path d="${path}" pathLength="1" style="animation-delay:${560+i%5*81}ms"/>`;
+  });
+  return `<svg class="fxGlass" viewBox="0 0 1920 1080">
+   <defs><linearGradient id="fxGlass" x1="0" y1="0" x2=".85" y2="1">
+   <stop stop-color="#ffdcde" stop-opacity=".8"/><stop offset=".08" stop-color="#720a21" stop-opacity=".7"/>
+   <stop offset=".55" stop-color="#170816" stop-opacity=".78"/><stop offset=".63" stop-color="#ffe6e0" stop-opacity=".48"/>
+   <stop offset="1" stop-color="#400416" stop-opacity=".2"/></linearGradient></defs>
+   <g class="fxSplinters">${pieces}</g><g class="fxFracture">${lines}</g></svg>`;
+ }
+ const heart=`<svg class="fxHeart" viewBox="0 0 320 300" fill="none">
+  <defs><linearGradient id="fxRuby" x1=".3" y1="0" x2=".55" y2="1">
+   <stop stop-color="#ff6a57"/><stop offset=".34" stop-color="#db1027"/><stop offset="1" stop-color="#4a0013"/>
+  </linearGradient></defs>
+  <path fill="url(#fxRuby)" stroke="#ffb096" stroke-width="3" d="M160 279 24 134 17 88 44 43 101 26 160 65 219 26 276 43 303 88 296 134Z"/>
+  <path fill="#560114" d="M160 279 24 134 84 153 110 98Zm0 0 136-145-65 28-22-70Z"/>
+  <path fill="#ff9980" d="M17 88 44 43 101 26 72 60Zm143-23 59-39 57 17-58-4-54 41Z"/>
+  <path fill="#ff574d" d="M160 65 110 98 160 216 209 92 158 125 142 95Z"/>
+  <path stroke="#ffbea4" opacity=".65" d="M24 134 110 98 101 26 160 65 209 92 219 26M44 43 84 153 160 279 231 162 276 43M296 134 209 92 160 65 110 98 84 153 160 216 231 162 209 92"/>
+  <path stroke="#fff3da" stroke-width="5" d="M4 133H92L112 113 133 162 161 69 180 195 206 133H316"/>
+ </svg>`;
  function mount(stage,board,art,line){
   const motion=matchMedia("(prefers-reduced-motion: reduce)");
   const toggle=$("#castMotion"),preview=$("#castPreview");
@@ -60,6 +105,13 @@ const CastEffects=(()=>{
   stage.append(layer);
   const cut=layer.querySelector(".fxCut"),show=layer.querySelector(".fxShow");
   let prior,choice,frame,exit,preference=null,example=0,screenAnimations=[];
+  const isHunter=x=>x.kind==="PICK"&&x.role==="hunter";
+  const pending=[];
+  let playing=[],revealedHunter="";
+  function stopReveal(){
+   if(playing[0]?.key&&isHunter(playing[0])&&exit?.currentTime>=1300)revealedHunter=playing[0].name;
+   exit?.cancel();exit=null;playing=[];show.replaceChildren();
+  }
   try{
    const stored=localStorage.getItem("manorCast.motion");
    if(stored==="on"||stored==="off")preference=stored==="on";
@@ -67,7 +119,7 @@ const CastEffects=(()=>{
   // The OS supplies the default until the director explicitly makes a choice.
   const active=()=>preference??!motion.matches;
   function clear(){
-   exit?.cancel();show.replaceChildren();cut.replaceChildren();
+   pending.length=0;stopReveal();cut.replaceChildren();
    screenAnimations.forEach(a=>a.cancel());screenAnimations=[];
   }
   function refresh(){
@@ -103,6 +155,17 @@ const CastEffects=(()=>{
   }
   function card(item,test){
    const {kind,role,name,player,team}=item,ban=kind==="BAN";
+   if(isHunter(item))return `<div class="fxCard fxHunter">
+    <div class="fxHuntBackdrop"></div>
+    <svg class="fxHuntWord" viewBox="0 0 1920 500"><text x="960" y="410" text-anchor="middle" textLength="1790" lengthAdjust="spacingAndGlyphs">HUNTER</text></svg>
+    <div class="fxPortrait">${imageFor(name)?.portrait?picture(name):""}${art(name)}</div>
+    <div class="fxHuntHead">${test?"PREVIEW　/　":""}HUNTER PICK</div>
+    <div class="fxHuntName">
+     <div class="fxName">${line(name,16)}</div>
+     <div class="fxTeam">${line(team,14)}${player?"　／　"+line(player,14):""}</div>
+    </div>
+    <div class="fxPulse">${heart}</div>${glass()}
+   </div>`;
    const sparks=Array.from({length:20},(_,i)=>`<i style="--angle:${i*137}deg;--dist:${115+i*10}px"></i>`).join("");
    return `<div class="fxCard ${ban?"fxBan":"fxPick"}">
     <div class="fxHalo"></div>
@@ -117,7 +180,8 @@ const CastEffects=(()=>{
     </div></div>`;
   }
   function play(items,test=false){
-   exit?.cancel();
+   stopReveal();
+   playing=items;
    show.innerHTML=items.map(x=>card(x,test)).join("");
    for(const img of show.querySelectorAll("img[data-icon]")){
     const ready=()=>{if(img.naturalWidth&&img.dataset.icon)img.classList.add("loaded");};
@@ -125,13 +189,21 @@ const CastEffects=(()=>{
    }
    show.classList.toggle("fxPair",items.length===2);
    exit=show.animate([{opacity:0},{opacity:1,offset:.08},{opacity:1,offset:.83},{opacity:0}],
-    {duration:items.length===2?2150:1830,fill:"forwards"});
-   exit.onfinish=e=>{if(e.target===exit)show.replaceChildren();};
+    {duration:isHunter(items[0])?3500:pending.length?1340:items.length===2?2150:1830,fill:"forwards"});
+   exit.onfinish=e=>{
+    if(e.target!==exit)return;
+    stopReveal();nextBatch();
+   };
+  }
+  function nextBatch(){
+   if(!pending.length||playing.length)return;
+   play(pending.splice(0,isHunter(pending[0])||isHunter(pending[1]||{})?1:2));
   }
   if(preview)preview.onclick=()=>{
-   const kind=example++%2?"PICK":"BAN";
-   const existing=prior?.items.find(x=>x.kind===kind);
-   play([existing||{kind,role:"survivor",name:Catalog.survivor[kind==="BAN"?0:1].name,team:frame?.m?.teams[0]}],true);
+   pending.length=0;
+   const step=example++%3,kind=step?"PICK":"BAN",role=step===2?"hunter":"survivor";
+   const existing=prior?.items.find(x=>x.kind===kind&&x.role===role);
+   play([existing||{kind,role,name:step===2?"書記官":Catalog.survivor[step].name,team:frame?.m?.teams[0]}],true);
    preview.blur();
   };
   function update(data,base,f,next,auto){
@@ -141,9 +213,19 @@ const CastEffects=(()=>{
    prior={id,items,map:f.map,bans:f.maps};choice=next;frame=f;
    const switched=next!==from;
    if(switched||old?.id!==id)clear();
+   if(old?.id!==id||next===8||next===6)revealedHunter="";
    if(!active()||!old)return;
    if(switched)transition(next);
    if(old.id!==id||f.done||f.judge)return;
+   // Never cover spawn selection. If the first reliable hunter name came
+   // from that screen, break the glass on the hunter's panel at load time.
+   const hunter=f.players[4]?.char;
+   if(auto&&next===3&&from===7&&hunter&&hunter!==revealedHunter){
+    revealedHunter=hunter;
+    show.innerHTML=`<div class="fxLate"><div class="fxPulse">${heart}</div>${glass()}</div>`;
+    exit=show.animate([{opacity:1},{opacity:1,offset:.8},{opacity:0}],{duration:2080});
+    exit.onfinish=e=>{if(e.target===exit)stopReveal();};
+   }
    if(next===8&&!switched&&(f.map!==old.map||f.maps.length>old.bans.length)){
     const name=f.map||f.maps.at(-1);
     const tile=[...board.querySelectorAll(".mapCard")].find(x=>x.querySelector("b").textContent===name);
@@ -154,9 +236,15 @@ const CastEffects=(()=>{
    const last=auto&&from===2&&next===1&&!f.scene;
    if(next!==2&&next!==5&&!last)return;
    const added=items.filter(x=>!old.items.some(y=>x.key===y.key));
-   const removed=old.items.some(x=>!items.some(y=>x.key===y.key));
-   if(removed){exit?.cancel();show.replaceChildren();}
-   if(added.length)play(added.slice(-2));
+   // Never truncate the first pair when a subsequent BAN also confirms them.
+   const valid=x=>items.some(y=>x.key===y.key);
+   for(let i=pending.length-1;i>=0;i--)if(!valid(pending[i]))pending.splice(i,1);
+   if(playing.some(x=>x.key&&!valid(x)))stopReveal();
+   pending.push(...added);
+   const priority=x=>isHunter(x)?0:x.kind==="PICK"?1:2;
+   pending.sort((a,b)=>priority(a)-priority(b));
+   if(added.some(isHunter))stopReveal();
+   nextBatch();
   }
   return {update,destroy(){clear();motion.removeEventListener("change",followDevice);layer.remove();}};
  }

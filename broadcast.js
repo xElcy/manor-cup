@@ -95,14 +95,46 @@ const Broadcast=(()=>{
   </div>`;
  }
  // Scene selection is local to the person sharing this window.
- const layouts=["自動","試合","BAN・PICK","編成紹介","試合結果","外枠","待機・次戦予告"];
+ const layouts=["自動","試合","BAN・PICK","編成紹介","試合結果","外枠","待機・次戦予告","マップ選択"];
  let scene=0,latest,scoreKey,showResult=false,resultTimer;
+ let mapKey="",revealing=false,revealTimer;
+ function memberList(data,team){
+  const roster=Lineup.names(data,team);
+  if(!roster.length)return "";
+  return `<div class="castMembers">${roster.slice(0,10).map(n=>`<span>${line(n,12)}</span>`).join("")}${roster.length>10?"ほか"+(roster.length-10)+"人":""}</div>`;
+ }
+ function mapBoard(data,f){
+  const {m,i,wins,total}=f;
+  if(!m?.bp)return waitingCard(data,f);
+  const a=Draft.read(m,i),n=a.next,rules=m.rules||Draft.base();
+  const excluded=new Set(Draft.sources(rules,"maps",i,m.bo).map(j=>m.sets[j]?.map));
+  const bans=a.entries.filter(x=>x.action==="BAN"&&x.role==="map").map(x=>x.value);
+  const side=t=>`<div class="mapTeam club${t}">
+    <small>${a.mapTeam===t?"先攻　MAP PICK":"後攻　陣営選択"}</small>
+    <b>${line(m.teams[t],14)}</b><span>${wins[t]} 勝　${total[t]} PT</span></div>`;
+  const turn=n?.role==="map"?"マップ "+n.action+(n.count>1?"　"+n.num+" / "+n.count:""):n?.role==="side"?"前半の陣営選択":"マップ決定";
+  const who=n?.role==="map"||n?.role==="side"?n.actor:a.mapTeam;
+  const card=({name})=>{
+   const picked=name===a.map,ban=bans.indexOf(name);
+   const status=picked?"PICK":ban>=0?"BAN "+pad(ban+1):rules.blocked.map.includes(name)?"事前BAN":excluded.has(name)?"使用済み":"";
+   return `<div class="mapCard ${picked?"chosen":status?"out":""}">${picture(name)}<b>${esc(name)}</b>${status?`<span>${status}</span>`:""}</div>`;
+  };
+  return `<div class="mapShow">
+    <section>${side(0)}<div class="mapTurn club${who}"><small>${line(data.title,18)}　／　${setName(m,i)}</small>
+    <strong>${turn}</strong><b>${line(m.teams[who],18)}</b></div>${side(1)}</section>
+    <div class="mapGrid">${Catalog.map.map(card).join("")}</div>
+    <div class="mapHistory"><b>BAN</b> ${bans.map(esc).join(" ・ ")||"―"}　　<b>PICK</b> ${esc(a.map||"―")}
+    ${a.first!=null?`　　前半　${line(m.teams[a.first],9)} 鯖先 ／ ${line(m.teams[1-a.first],9)} ハンター先`:""}</div>
+    <div class="mapRosters">${m.teams.map((name,t)=>`<div class="club${t}">${memberList(data,name)}</div>`).join("")}</div>
+  </div>`;
+ }
  function waitingCard(data,f){
-  const upcoming=f.done?data.upNext:f.m?.teams;
+  const upcoming=f.done||!f.m?data.upNext:f.m.teams;
   const subtitle=f.awaitingScore?"結果を集計中":f.judge?"判定待ち":f.done||!f.m?"次の対戦":setName(f.m,f.i)+"　"+sides[f.k];
-  const team=t=>`<div class="club${t}"><strong style="font-size:${Math.min(78,Math.floor(1240/Math.max(1,Array.from(upcoming[t]).length)))}px">${esc(upcoming[t])}</strong></div>`;
+  const team=t=>`<div class="club${t}"><strong style="font-size:${Math.min(78,Math.floor(1240/Math.max(1,Array.from(upcoming[t]).length)))}px">${esc(upcoming[t])}</strong>${memberList(data,upcoming[t])}</div>`;
   return `<div class="castWaiting"><small>${line(data.title,32)}</small>
    <h2>${subtitle}</h2>
+   ${f.m?`<div class="waitingPoints">${f.done?"前の対戦　":""}${line(f.m.teams[0],14)}　<b>${f.total[0]} : ${f.total[1]}</b>　${line(f.m.teams[1],14)}　／　セット ${f.wins[0]} - ${f.wins[1]}</div>`:""}
    ${upcoming&&!f.judge&&!f.awaitingScore?`<section>${team(0)}<i>VS</i>${team(1)}</section>`:""}
    <p>${!f.done&&f.map&&!f.awaitingScore?esc(f.map)+"　／　":""}${f.done&&!upcoming?"次の対戦をお待ちください":f.awaitingScore||f.judge?"しばらくお待ちください":"まもなく開始"}</p></div>`;
  }
@@ -115,10 +147,21 @@ const Broadcast=(()=>{
    scoreKey=key;
    if(showResult)resultTimer=setTimeout(()=>{showResult=false;if(stage.isConnected)draw();},8500);
   }
-  const started=f.m?.bp?Draft.read(f.m,f.i).entries.some(x=>x.k===f.k||!f.k&&x.role==="map"):!!f.map&&!f.k;
+  const a=f.m?.bp?Draft.read(f.m,f.i):null;
+  const started=a?a.entries.some(x=>x.k===f.k||!f.k&&x.role==="map"):!!f.map&&!f.k;
   if(!f.done&&!f.judge&&(f.scene||started))showResult=false;
   if(showResult)return 4;
-  if(f.done||f.judge)return 6;
+  if(f.done||f.judge||!f.m&&!f.scene&&data.upNext)return 6;
+  if(a&&!f.k){
+   const id=JSON.stringify([data.matches.length,f.i,a.map,a.first]);
+   if(mapKey!==id){
+    mapKey=id;clearTimeout(revealTimer);
+    revealing=a.first!=null&&!a.entries.some(x=>x.k===0);
+    if(revealing)revealTimer=setTimeout(()=>{revealing=false;if(stage.isConnected)draw();},3500);
+   }
+   if(a.entries.some(x=>x.k===0))revealing=false;
+   if(!f.scene&&(a.next?.role==="map"||a.next?.role==="side"||revealing))return 8;
+  }
   return f.scene||(f.m&&!started?6:f.n?2:1);
  }
  function live(data,f){
@@ -128,7 +171,8 @@ const Broadcast=(()=>{
    <div><b class="${smaller(m?.teams[t],6)}">${line(m?.teams[t]||"―",10)}</b><small>W ${wins[t]}　 D ${draws}</small></div>
    <strong class="${smaller(total[t],3)}">${total[t]}</strong></div>`;
   return corner(0)+corner(1)+`<div class="onTitle">${line(data.title,17)}<small>${m?"MATCH "+pad(data.matches.length)+"　/　BO"+m.bo:"対戦待機"}</small></div>
-   <div class="onRound">${m?setName(m,i)+"　"+sides[k]:"対戦開始待ち"}<b>${line(map||"マップ未定",12)}</b></div>`;
+   <div class="onRound">${m?setName(m,i)+"　"+sides[k]:"対戦開始待ち"}<b>${line(map||"マップ未定",12)}</b></div>
+   ${f.players.some(p=>p.name)?`<div class="liveNames">${f.players.map((p,j)=>`<div class="club${(f.sv??0)^Number(j===4)}">${picture(p.char)}<div><b>${line(p.name||"―",10)}</b><small>${line(p.char||(j===4?"ハンター":"サバイバー"),10)}</small></div></div>`).join("")}</div>`:""}`;
  }
  function draftScene(data,f,lineup){
   const {m,sv,k,i,map,maps,bans,players,round,n,phase,last,wins,rows}=f;
@@ -138,7 +182,7 @@ const Broadcast=(()=>{
   const side=sv??0,hu=1-side;
   function lineupTeam(t){
    const draws=rows.filter(row=>row.status==="終了"&&row.pts[0]===row.pts[1]).length;
-   return `<div class="onTeam club${t}"><b>${names(sv==null?null:t)}</b><span>${wins[t]} 勝　${draws} 分</span></div>`;
+   return `<div class="onTeam club${t}"><b>${names(sv==null?null:t)}</b><span>${wins[t]} 勝　${draws} 分　${f.total[t]} PT</span></div>`;
   }
   function portrait(p,j){
    const name=p?.char,focus=n?.action==="PICK"&&
@@ -182,7 +226,7 @@ const Broadcast=(()=>{
    ${group}
    <div class="onDesk">${mainMap}
     ${maps.length?`<div class="onMaps">MAP BAN　${maps.map(esc).join(" / ")}</div>`:""}
-    <div class="onFight"><b>${names(sv)}</b> VS <b>${names(sv==null?null:hu)}</b></div>
+    <div class="onFight"><b>${names(sv)}</b> ${sv==null?"VS":f.total[side]+" : "+f.total[hu]} <b>${names(sv==null?null:hu)}</b></div>
     <strong>${line(phase,17)}</strong><small>${line(last||data.title,20)}</small></div>
    ${hunter}
   </div>`;
@@ -204,13 +248,13 @@ const Broadcast=(()=>{
   const base=frameData(latest);
   const f=overlay?base:Analysis.decorate(base,[latest.matches.length,base.i,base.k,base.m?.date].join("/"));
   const automatic=overlay?5:autoScene(latest,f);
-  const choice=scene||automatic;
+  const choice=scene===7?8:scene||automatic;
   const changed=stage.dataset.scene!==String(choice);
   if(changed){
    board.getAnimations().forEach(a=>a.cancel());
    stage.dataset.scene=choice;
   }
-  const html=choice===7?"":choice===6?waitingCard(latest,f):choice===5?graphics(latest,f):choice===4?results(latest,f):
+  const html=choice===8?mapBoard(latest,f):choice===7?"":choice===6?waitingCard(latest,f):choice===5?graphics(latest,f):choice===4?results(latest,f):
     choice===1?live(latest,f):draftScene(latest,f,choice===3);
   if(html!==board.last){board.innerHTML=html;board.last=html;}
   if(changed&&choice===2&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
@@ -340,7 +384,7 @@ const Broadcast=(()=>{
   const host=document.createElement("div");
   host.id="production";
   host.innerHTML=`${overlay?"":`<div class="castTools">
-   <b>配信画面</b><select id="castScene" aria-label="配信レイアウト" title="全画面でも数字キー 1〜7 で切り替え">${layouts.map((name,j)=>`<option value="${j}">${j+1}　${name}</option>`).join("")}</select><button id="castStart" class="gold">画面を選ぶ</button><button id="castStop" class="outline" disabled>映像を停止</button>
+   <b>配信画面</b><select id="castScene" aria-label="配信レイアウト" title="全画面でも数字キー 1〜8 で切り替え">${layouts.map((name,j)=>`<option value="${j}">${j+1}　${name}</option>`).join("")}</select><button id="castStart" class="gold">画面を選ぶ</button><button id="castStop" class="outline" disabled>映像を停止</button>
    <button id="castAudio" class="outline" disabled>音声なし</button>
    <meter id="castLevel" min="0" max="1" value="0" style="width:58px" aria-label="ゲーム音量" title="ゲーム音量" hidden></meter>
    <button id="changeAudio" class="text" hidden>音源変更</button>
@@ -361,7 +405,7 @@ const Broadcast=(()=>{
   $("#castScene").onchange=e=>{scene=Number(e.target.value);draw();e.target.blur();};
   document.addEventListener("keydown",e=>{
    if(document.querySelector("dialog[open]")||e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target.tagName==="SELECT"||!stage.isConnected)return;
-   if(/^[1-7]$/.test(e.key)){scene=Number(e.key)-1;draw();}
+   if(/^[1-8]$/.test(e.key)){scene=Number(e.key)-1;draw();}
    if(e.key.toLowerCase()==="f")full();
   });
   video=$("#castScreen video");

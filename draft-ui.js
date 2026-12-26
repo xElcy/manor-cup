@@ -103,6 +103,7 @@ function draftBoard(m,i){
  <div class="mapRow">${mapBans.length?`<span>マップ BAN　${mapBans.map(esc).join(" ・ ")}</span>`:""}
  ${a.map?`<span>${picture(a.map)} PICK　${esc(a.map)}</span>`:""}${isChar?`<span>サバイバー　${tag(a.k?1-a.first:a.first,team(m,a.k?1-a.first:a.first))}　／　ハンター　${tag(a.k?a.first:1-a.first,team(m,a.k?a.first:1-a.first))}</span>`:""}</div>
  ${isChar?`<div class="slots">${row("survivor","BAN",r.survivor)}${row("survivor","PICK",4)}${row("hunter","BAN",r.hunter)}${row("hunter","PICK",1)}</div>`:""}
+ ${Lineup.panel(m,i)}
  ${choices}
  ${!n&&admin?button("input",icon("pencil")+" "+sides[a.k]+"の結果を入力","gold"):""}
  ${!admin&&n?'<p>運営の選択を待っています。</p>':""}

@@ -17,7 +17,7 @@ const root=path.resolve(__dirname,"..");
    }
    return {status:"ok",editor,links:editor?keys:null,rev:record?.rev??0,data:!body.proposed&&body.seen!==rev?record:null};
   }
-  async function open(role,mobile=false){
+  async function open(role,mobile=false,cast=false){
    const ctx=await browser.newContext({viewport:mobile?{width:375,height:812}:{width:1280,height:840}});
    const p=await ctx.newPage();p.setDefaultTimeout(7500);
    p.on("pageerror",e=>errors.push(e.message));
@@ -38,7 +38,7 @@ const root=path.resolve(__dirname,"..");
     if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.abort();
     return route.fulfill({path:file});
    });
-   await p.goto(origin+"#~"+keys[role]);await p.waitForSelector(".lobby");
+   await p.goto(origin+(cast?"?view=cast":"")+"#~"+keys[role]);await p.waitForSelector(cast?"#castStage":".lobby");
    return p;
   }
   const [a,b,v]=await Promise.all([open(0),open(0,true),open(1,true)]);
@@ -112,6 +112,44 @@ const root=path.resolve(__dirname,"..");
    arts.push(await a.getAttribute("#hero","data-art"));
   }
   assert.equal(new Set(arts).size,3);assert.equal(arts[0],arts[3]);
+  await click(a,"new");await a.fill("[name=t0]","青組");await a.fill("[name=t1]","赤組");
+  await a.selectOption("[name=bp]","1");await a.selectOption("[name=sidePlan]","0");
+  await a.locator(".rosterForm summary").click();
+  await a.fill("[name=roster0]","空\n花\n星\n月\n雪");await a.fill("[name=roster1]","波\n海");
+  await submit(a);await settled(a);
+  const cast=await open(1,false,true);
+  assert.match(await cast.innerText(".mapShow"),/青組/);
+  assert.match(await cast.innerText(".mapRosters"),/雪/);
+  await cast.keyboard.press("7");assert.match(await cast.innerText(".castWaiting"),/雪/);
+  await cast.keyboard.press("8");assert.equal(await cast.locator(".mapCard").count(),9);
+  await cast.keyboard.press("1");
+  const step=async()=>{await a.locator("[data-act=selectBP]:enabled").first().click();await settled(a);};
+  for(let j=0;j<3;j++)await step();
+  const choose=async(j,label)=>{await a.selectOption('[data-seat="'+j+'"]',{label});await settled(a);};
+  await choose(0,"空");await choose(1,"星");await choose(1,"空");await choose(4,"波");
+  for(let j=0;j<9;j++)await step();
+  await Promise.all([wait(cast,record.rev),wait(v,record.rev)]);
+  const round=()=>record.matches.at(-1).sets[0];
+  assert.deepEqual(round().details[0].players.map(p=>p.name),["星","空","","","波"]);
+  assert.match(await v.innerText(".seatPanel"),/星/);
+  assert.equal(await v.locator("[data-seat]").count(),0);
+  await cast.keyboard.press("3");assert.match(await cast.innerText(".onHunter .onLabel"),/波/);
+  await cast.keyboard.press("4");assert.match(await cast.innerText(".onLineup"),/星/);
+  await cast.keyboard.press("2");assert.match(await cast.innerText(".liveNames"),/空/);
+  await click(a,"input");await a.locator('[name=n0][value="2"]').evaluate(el=>el.click());
+  await submit(a);await settled(a);await choose(4,"星");await wait(cast,record.rev);
+  assert.equal(round().details[0].players[0].name,"星");
+  assert.equal(round().details[1].players[4].name,"星");
+  await cast.keyboard.press("3");assert.match(await cast.innerText(".onHunter .onLabel"),/星/);
+  await click(a,"upNext");
+  await a.fill("[name=next0]","赤組");await a.fill("[name=next1]","青組");
+  await a.locator(".rosterForm summary").click();
+  assert.equal(await a.inputValue("[name=roster0]"),"波\n海");
+  await submit(a);await settled(a);
+  await click(a,"new");await a.fill("[name=t0]","別チーム");
+  assert.equal(await a.inputValue("[name=roster0]"),"");
+  await a.keyboard.press("Escape");
+  console.log("map, rosters, seat swap, cast, viewer and cross-role handoff ok");
   assert(conflicts>=4);assert.deepEqual(errors,[]);
   console.log({writes,conflicts,arts});
  }finally{await browser.close();}

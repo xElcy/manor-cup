@@ -96,7 +96,7 @@ function board(m) {
  ${side(1)}
  </section>${winner}
   ${r.next>=0&&m.sets[r.next]?.readScore?`<div class="past">映像解析　${sides[m.sets[r.next].readScore.k]}・${Number(m.sets[r.next].readScore.escapes)}人脱出（仮集計）　${admin?"未確定の選択と結果を確認してください。":"運営の確認待ち"}</div>`:""}
-  ${m.bp && r.next>=0 ? draftBoard(m,r.next):""}
+  ${r.next>=0?(m.bp?draftBoard(m,r.next):Lineup.panel(m,r.next)):""}
  ${heading("セット別結果",mainAction)}
  <div class="cards">${r.rows.map((row,i)=>{
   const s = m.sets[i] || Score.emptySet(), mapImage=Catalog.map.find(c=>c.name===s.map);
@@ -113,12 +113,13 @@ function editPreview(){
  const count=state.matches.length;
  dialog("配信の次戦予告",`<p>この対戦が終わると、待機画面に表示します。両方を空にして保存すると予告を解除します。</p>
  <div class="pair">${[0,1].map(i=>`<label>チーム${i?"B":"A"}<input name="next${i}" list="nextTeams" maxlength="22" value="${esc(state.upNext?.[i])}"></label>`).join("")}</div>
- ${list("nextTeams",state.matches.flatMap(m=>m.teams))}`,"予告を保存",f=>{
+ ${list("nextTeams",state.matches.flatMap(m=>m.teams))}${Lineup.fields(state.upNext||[])}`,"予告を保存",f=>{
   const teams=[0,1].map(i=>f.get("next"+i).trim());
   if(teams.some(Boolean)&&(!teams.every(Boolean)||teams[0]===teams[1]))throw Error("異なるチーム名を2つ入力してください。");
   if(state.matches.length!==count)throw Error("対戦が変わりました。予告を開き直してください。");
-  return commit(d=>{d.upNext=teams[0]?teams:null;});
+  return commit(d=>{if(teams[0])Lineup.save(d,teams,f);d.upNext=teams[0]?teams:null;});
  });
+ Lineup.bind("next");
 }
 function historyPage(){
  return heading("対戦履歴",admin?newButton():"") + (state.matches.map((m,i)=>{
@@ -164,7 +165,7 @@ function mergeChanges(base,draft,latest){
   return Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&equal(a[k],b[k]));
  };
  // Treat score changes and individual outcomes as one unit. Separate player slots
- // can be combined only if the match, sides and draft history have not changed.
+ // can be combined while the same draft advances on the capture PC.
  function combine(old,mine,theirs){
   if(equal(old,mine)||equal(mine,theirs))return theirs;
   if(equal(old,theirs))return mine;
@@ -173,13 +174,21 @@ function mergeChanges(base,draft,latest){
  function mergeMatch(old,mine,theirs){
   if(equal(old,theirs)||equal(mine,theirs))return mine;
   if(!old.sets)conflict();
-  const structure=m=>({...m,sets:m.sets.map(({details,halves,...s})=>s)});
+  const structure=m=>({...m,sets:m.sets.map(({details,halves,draft,...s})=>s)});
   if(!equal(structure(old),structure(mine))||!equal(structure(old),structure(theirs)))conflict();
   const result=structuredClone(theirs);
   old.sets.forEach((base,i)=>{
    const left=mine.sets[i],right=theirs.sets[i],dest=result.sets[i];
    if(equal(base,left)||equal(left,right))return;
    if(equal(base,right)){result.sets[i]=left;return;}
+   const log=base.draft||[],next=combine(log,left.draft||[],right.draft||[]);
+   const advanced=!equal(log,next);
+   if(advanced){
+    // Only append character decisions. Never reassign across undo, side or score changes.
+    if(!old.bp||!base.map||next.length<=log.length||!equal(log,next.slice(0,log.length))||
+       !equal(base.halves,left.halves)||!equal(base.halves,right.halves))conflict();
+    dest.draft=next;
+   }
    const outcomes=s=>[s.halves,...[0,1].map(k=>Array.from({length:4},(_,j)=>s.details?.[k]?.players[j].out||""))];
    const [counts,...outs]=combine(outcomes(base),outcomes(left),outcomes(right));
    dest.halves=counts;
@@ -187,9 +196,12 @@ function mergeChanges(base,draft,latest){
     const entries=[base,left,right].map(s=>s.details?.[k]);
     const field=read=>combine(...entries.map(x=>read(x)||""));
     const players=Array.from({length:5},(_,j)=>{
-     const [name,char]=combine(...entries.map(x=>[x?.players[j].name||"",x?.players[j].char||""]));
+     const [name,char]=advanced?[field(x=>x?.players[j].name),field(x=>x?.players[j].char)]:
+      combine(...entries.map(x=>[x?.players[j].name||"",x?.players[j].char||""]));
      return {name,char,out:outs[k][j]||""};
     });
+    const starters=players.slice(0,4).map(p=>p.name).filter(Boolean);
+    if(old.bp&&new Set(starters).size!==starters.length)conflict();
     const time=field(x=>x?.time),banS=field(x=>x?.banS),banH=field(x=>x?.banH);
     return time||banS||banH||players.some(p=>p.name||p.char||p.out)?{time,banS,banH,players}:null;
    });
@@ -199,7 +211,7 @@ function mergeChanges(base,draft,latest){
  }
  if(base.rev===latest.rev)return draft;
  const out=structuredClone(latest);
- for(const k of ["title","art","historyArt","rulesArt","preset","upNext"]){
+ for(const k of ["title","art","historyArt","rulesArt","preset","upNext","rosters"]){
   if(k==="upNext"&&(!equal(base[k],draft[k])&&latest.matches.length!==base.matches.length||
    base.matches.length!==draft.matches.length&&!equal(base[k],latest[k])))conflict();
   if(equal(base[k],draft[k]))continue;
@@ -253,6 +265,8 @@ function importLocal(){
   d.title=local.title;d.art=local.art;
   for(const k of ["historyArt","rulesArt"])if(local[k])d[k]=local[k];d.matches=local.matches;
   if(local.preset)d.preset=local.preset;
+  if(local.rosters)d.rosters=local.rosters;
+  if(local.upNext)d.upNext=local.upNext;
  },"共有サーバーへコピーしました",true));
 }
 const titleField=value=>`<label>大会名<input name="title" maxlength="36" value="${esc(value)}" required></label>`;
@@ -421,6 +435,7 @@ document.addEventListener("click",async e=>{
  case "custom":setupForm("defaults");break;
  case "new":setupForm();break;
  case "upNext":editPreview();break;
+ case "roster":Lineup.edit();break;
  case "editMatch":setupForm("edit");break;
  case "input":editSet(Number.isInteger(i)?i:Score.result(current()).next);break;
  case "judge":dialog("延長戦の判定",`<label>勝者<select name="winner" required><option value="">選択してください</option>${options(current().teams,current().decision)}</select></label><label>判定理由<input name="reason" value="${esc(current().reason)}" placeholder="試合時間など" required maxlength="100"></label>`,"勝者を確定",f=>commit(d=>{

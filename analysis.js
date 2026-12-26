@@ -116,7 +116,7 @@ const Analysis=(()=>{
   const map=overrides.map||f.map||draft?.map||"";
   const players=labels.map((_,i)=>{
    const char=picks[i]||(i<4&&remaining.shift())||"";
-   const saved=f.players.find(p=>p?.char&&p.char===char);
+   const saved=f.players.find(p=>p?.char&&p.char===char)||f.players[i];
    return {char,name:saved?.name,persona:overrides["a"+i],symbol:images.get(char)};
   });
   const bans=f.bans.map((a,j)=>{

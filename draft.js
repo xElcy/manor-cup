@@ -163,7 +163,7 @@ const Draft = (() => {
     const bans=role=>items.filter(x=>x.role===role && x.action==="BAN").map(x=>x.value).join("、");
     s.details??=[null,null];
     const prev=s.details[a.k];
-    s.details[a.k]=items.length?{
+    s.details[a.k]=items.length||a.first!=null&&prev?.players.some(p=>p.name)?{
       banS:bans("survivor"),banH:bans("hunter"),time:prev?.time||"",
       players:Array.from({length:5},(_,j)=>({name:prev?.players[j]?.name||"",char:pick[j]||"",out:""}))
     }:null;

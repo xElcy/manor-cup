@@ -255,13 +255,14 @@ function setupForm(mode="new"){
   ${defaults?"<p>今後作成する対戦の初期設定です。登録済みの対戦には影響しません。</p>":`
    <div class="pair">${[0,1].map(t=>`<label class="c${t}">チーム${t?"B":"A"}<input name="t${t}" list="teams" value="${edit?team(m,t):esc(state.upNext?.[t])}" maxlength="22" placeholder="チーム名"></label>`).join("")}</div>
    ${list("teams",names)}
+   ${Lineup.fields(edit?m.teams:state.upNext||[])}
    <label>開催日<input type="date" name="date" value="${edit?esc(m.date):date()}"></label>`}
   <div class="pair"><label>形式<select name="bo" ${locked?"disabled":""}>${[1,3,5,7,9].map(v=>`<option value="${v}" ${v===bo?"selected":""}>BO${v}（${(v+1)/2}勝先取）</option>`).join("")}</select></label>
   <label>試合の進行<select name="bp" ${locked?"disabled":""}><option value="1" ${bp?"selected":""}>BAN・PICKあり</option><option value="0" ${bp?"":"selected"}>結果のみ入力</option></select></label></div>
   ${locked?"":openingFields(["チームA","チームB"],edit?Draft.opening(m,0):preset?.opening??0,edit?m.sets[0]?.sidePlan:preset?.sidePlan)}</div>`;
  dialog(defaults?"カスタム設定":edit?"対戦設定":"新しい対戦",
   (locked?"":rulePanel())+fields+
-  (locked?"<p>試合開始後はチーム名と日付のみ変更できます。</p>":`<div class="restore"><button type="button" class="text" data-reset-rules>BAN・PICKと配点を大会式に戻す</button></div>`)+
+  (locked?"<p>試合開始後はチーム名・名簿・日付を変更できます。</p>":`<div class="restore"><button type="button" class="text" data-reset-rules>BAN・PICKと配点を大会式に戻す</button></div>`)+
   (edit?button("delete","この対戦を削除","danger"):""),
   defaults?"初期設定を保存":edit?"変更を保存":"対戦を作成",async f=>{
    const data=locked?{}:{bo:+f.get("bo"),bp:f.get("bp")==="1",rules:structuredClone(config)};
@@ -279,6 +280,7 @@ function setupForm(mode="new"){
      if(data.bp)[data.opening,data.sidePlan]=openingValues(f);
      d.preset=data;return;
     }
+    Lineup.save(d,data.teams,f);
     if(edit){
      const a=d.matches[idx];
      if(!locked && data.bo!==a.bo)a.sets=Array.from({length:data.bo},(_,i)=>a.sets[i]||Score.emptySet());
@@ -292,6 +294,7 @@ function setupForm(mode="new"){
    if(!edit&&!defaults){selected=null;location.hash="home"+Room.suffix;render();}
   });
  if(!locked){editor(config);bindOpening(["チームA","チームB"]);}
+ if(!defaults)Lineup.bind("t",edit);
 }
 function scoreTable(points){
  return `<table>${[["脱出人数","0人","1人","2人","3人","4人"],["サバイバー",...points],["ハンター",...points.slice().reverse()]].map(row=>"<tr>"+row.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join("")}</table>`;

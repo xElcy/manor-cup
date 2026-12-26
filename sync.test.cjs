@@ -51,6 +51,24 @@ test("同じ操作の二重送信は再保存せず、異なるPICKや得点は�
  b.matches[0].sets[0]={...require("./score.js").emptySet(),halves:[3,-1]};
  assert.throws(()=>merge(base,a,b),/他の管理者/);
 });
+test("解析によるPICKと手動の担当選択を両方保存し、二重出場や巻き戻しを防ぐ",()=>{
+ const base=fresh();
+ const match=base.matches[0];
+ match.bp=true;
+ Object.assign(match.sets[0],{map:"軍需工場",draft:["軍需工場",0]});
+ const a=structuredClone(base),b=structuredClone(base);b.rev++;
+ setPlayer(a,0,"花");
+ const next=setPlayer(b,0,"");
+ next.draft.push("医師");next.details[0].players[0].char="医師";
+ for(const [mine,theirs] of [[a,b],[b,{...a,rev:2}]]){
+  const s=merge(base,mine,theirs).matches[0].sets[0];
+  assert.equal(s.details[0].players[0].name,"花");
+  assert.equal(s.details[0].players[0].char,"医師");
+  assert.equal(s.draft.at(-1),"医師");
+ }
+ setPlayer(b,1,"花");assert.throws(()=>merge(base,a,b),/他の管理者/);
+ setPlayer(b,1,"");next.draft.length=1;assert.throws(()=>merge(base,a,b),/他の管理者/);
+});
 test("陣営入れ替え中に他の管理者が記入した選手名を別チームに移さない",()=>{
  const base=fresh(),a=fresh(),b=fresh();b.rev++;
  a.matches[0].sets[0].first=1;

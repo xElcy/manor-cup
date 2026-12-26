@@ -15,6 +15,7 @@ const Spawn=(()=>{
     <div class="spWing spRight"></div>
     <div class="spMap" style="--cols:${cols};--rows:${rows};width:${Math.min(972,Math.round(844*w/h))}px;height:${Math.min(844,Math.round(972*h/w))}px">
      <canvas width="${Math.round(w)}" height="${Math.round(h)}"></canvas>
+     <div class="spSweep"></div>
      <div class="spTiles">${cells.map((_,i)=>`<div class="spTile"><small>${String.fromCharCode(65+i%cols)}${1+Math.floor(i/cols)}</small></div>`).join("")}</div>
     </div>
     <div class="spFoot"></div>
@@ -41,7 +42,7 @@ const Spawn=(()=>{
   set(".spRight",f.players.slice(0,4).map((p,j)=>card(p,j,checks?.[names.indexOf(p.char)])).join(""));
   const map=root.querySelector(".spMap canvas");
   map.getContext("2d").drawImage(canvas,x,y,w,h,0,0,map.width,map.height);
-  let delay=fresh?450:0;
+  let delay=fresh?155:0;
   root.querySelectorAll(".spTile").forEach((tile,i)=>{
    const state=cells[i];
    if(tile.dataset.state!==state){
@@ -52,9 +53,9 @@ const Spawn=(()=>{
      const mark=document.createElement("div");
      mark.className="spSeal club"+(state==="hunter"?hu:sv)+(arriving?" spEnter":"");
      mark.style.setProperty("--delay",delay+"ms");
-     mark.innerHTML='<canvas width="148" height="148"></canvas><i></i>';
+     mark.innerHTML='<canvas width="148" height="148"></canvas><i></i><span class="spCompass"></span><span class="spSparks"></span>';
      tile.append(mark);
-     delay+=115;
+     delay+=70;
     }
    }
    if(!state)return;
@@ -65,7 +66,7 @@ const Spawn=(()=>{
    tile.querySelector("canvas").getContext("2d").drawImage(canvas,cx-size/2,cy-size/2,size,size,0,0,148,148);
   });
   const n=checks?checks.filter(Boolean).length:cells.filter(v=>v==="locked").length;
-  set(".spFoot",`<span class="club${hu}">HUNTER　<strong>${cells.includes("hunter")?1:0}</strong> / 1</span><b>SPAWN SELECT</b><span class="club${sv}">SURVIVORS　<strong>${n}</strong> / 4</span>`);
+  set(".spFoot",`<span class="club${hu}">HUNTER　<strong>${cells.includes("hunter")?1:0}</strong> / 1</span><div><b>SPAWN SELECT</b>${CastClock.html}</div><span class="club${sv}">SURVIVORS　<strong>${n}</strong> / 4</span>`);
  }
  return {paint};
 })();

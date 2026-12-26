@@ -44,11 +44,11 @@ function peaks(a,b,sep,fn){
  }
  return found;
 }
-function edges(im,x1,x2,y1,y2,vert,r){
+function edges(im,x1,x2,y1,y2,vert,r,stride=2){
  const d=Math.max(2,Math.round(3*r));
  return peaks(vert?x1:y1,vert?x2:y2,7*r,i=>{
   let v=0,n=0;
-  for(let j=vert?y1:x1;j<(vert?y2:x2);j+=2){
+  for(let j=vert?y1:x1;j<(vert?y2:x2);j+=stride){
    const c=vert?gray(im,i,j):gray(im,j,i);
    const dif=c-(vert?gray(im,i-d,j)+gray(im,i+d,j):gray(im,j,i-d)+gray(im,j,i+d))*.5;
    v+=Math.min(1,Math.max(0,(dif-6)/18));n++;
@@ -173,7 +173,7 @@ function word(im,...args){
  if(!spans.length)return null;
  const box={...spans[0],r:spans.at(-1).r,y:Math.min(...spans.map(o=>o.y)),b:Math.max(...spans.map(o=>o.b))};
  const ratio=(box.r-box.x)/(box.b-box.y);
- if(ratio<.5||ratio>14)return null;
+ if(ratio<.5||ratio>19)return null;
  return {ratio,v:mask(im,box,48,9)};
 }
 function fonts(catalog){
@@ -362,9 +362,11 @@ function spawnGrid(im,{w,t,h,r}){
    }
   }
  }
- const x=axis(edges(im,.17*w,.83*w,t+.16*h,t+.8*h,true,r),.085*w,.17*w,.5*w,.06*w);
+ // A full-height grid line does not require sampling every other pixel.
+ const stride=Math.max(2,Math.round(7*r));
+ const x=axis(edges(im,.17*w,.83*w,t+.16*h,t+.8*h,true,r,stride),.085*w,.17*w,.5*w,.06*w);
  if(!x)return;
- const y=axis(edges(im,x.start+5,x.start+x.step*x.count-5,t+.015*h,t+.985*h,false,r),.18*h,.32*h,t+.48*h,.10*h);
+ const y=axis(edges(im,x.start+5,x.start+x.step*x.count-5,t+.015*h,t+.985*h,false,r,stride),.18*h,.32*h,t+.48*h,.10*h);
  if(!y)return;
  const cells=[];
  for(let j=0;j<y.count;j++)for(let i=0;i<x.count;i++){
@@ -504,16 +506,101 @@ function lobby(im,{w,t,h}){
  if(!mode||Math.abs((mode-roles)/h-.45)>.05)return false;
  return !!paired(.55,.65,.77,.86,(mode-t)/h+.035,(mode-t)/h+.115);
 }
+// Read the countdown independently of the character row. The clock changes
+// from cyan to red; the area header uses white numerals immediately before 秒.
+let clockFonts;
+function buildClockFonts(){
+ const c=document.createElement("canvas");c.width=740;c.height=64;
+ const ctx=c.getContext("2d",{willReadFrequently:true});
+ const nums=digits.slice(),wait=[];
+ for(const font of ['bold 38px Arial','500 38px "Yu Gothic UI"','bold 34px Meiryo','bold 13px Meiryo','bold 16px Meiryo']){
+  ctx.fillStyle="black";ctx.fillRect(0,0,c.width,c.height);
+  ctx.fillStyle="white";ctx.font=font;
+  for(let i=0;i<10;i++){
+   ctx.clearRect(0,0,64,64);ctx.fillText(i,5,46);
+   const im=ctx.getImageData(0,0,64,64),o=ink(im,32,32,64,64,128)[0];
+   if(o)nums.push({name:String(i),v:mask(im,o,10,14)});
+  }
+  if(parseInt(font.split(" ")[1],10)<20)continue;
+  ctx.clearRect(0,0,c.width,64);ctx.fillText("次のラウンドを待っています",8,46);
+  wait.push(word(ctx.getImageData(0,0,c.width,64),370,32,740,64,128));
+ }
+ return {nums,wait:wait.filter(Boolean)};
+}
+function clockAt(im,cx,cy,z,area){
+ const x0=Math.max(0,Math.round(cx-(area?190:55)*z)),x1=Math.min(im.width,Math.round(cx+(area?186:56)*z));
+ const y0=Math.max(0,Math.round(cy-21*z)),y1=Math.min(im.height,Math.round(cy+21*z));
+ const width=x1-x0,height=y1-y0;
+ if(width<10||height<9)return;
+ const d=im.data,bin={width,height,data:new Uint8Array(width*height*4)};
+ for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+  const p=(y*im.width+x)*4,r=d[p],g=d[p+1],b=d[p+2];
+  if((r>132&&r>g*1.58&&r>b*1.45)||(area?Math.min(r,g,b)>158:g>129&&b>130&&r<g*.74)){
+   const i=((y-y0)*width+x-x0)*4;
+   bin.data[i]=bin.data[i+1]=bin.data[i+2]=255;
+  }
+ }
+ const spans=ink(bin,width/2,height/2,width,height,128).filter(o=>o.b-o.y>8*z).flatMap(o=>{
+  // Downscaled feeds can merge adjacent numerals by one antialiased pixel.
+  const w=o.r-o.x;
+  if(w<23*z||w>38*z||o.b-o.y<14*z)return [o];
+  let split=0,min=Infinity;
+  for(let x=Math.round(o.x+.4*w);x<=o.x+.6*w;x++){
+   let cost=Math.abs(x-o.x-w/2);
+   for(let y=o.y;y<o.b;y++)if(gray(bin,x,y)&&gray(bin,x-1,y))cost++;
+   if(cost<min){min=cost;split=x;}
+  }
+  if(min>6*z)return [o];
+  return [{...o,r:split},{...o,x:split}];
+ });
+ const chars=spans.map(o=>{
+  const h=o.b-o.y,w=o.r-o.x;
+  if(h<14*z||h>29*z||w>18.8*z||w<3*z)return "";
+  return nearest(mask(bin,o,10,14),clockFonts.nums,.66);
+ });
+ for(let i=0;i<chars.length;i++){
+  if(!chars[i])continue;
+  let value=chars[i];
+  // Don't turn a partially recognized two-digit time into a single digit.
+  const nearby=j=>spans[j]&&spans[j].r-spans[j].x>=5*z&&spans[j].b-spans[j].y>=14*z;
+  if(nearby(i-1)&&spans[i].x-spans[i-1].r<7*z)continue;
+  if(chars[i+1]&&spans[i+1].x-spans[i].r<8*z)value+=chars[++i];
+  else if(!area&&nearby(i+1)&&spans[i+1].x-spans[i].r<7*z)continue;
+  const end=spans[i].r+x0;
+  if(area){
+   // Discard other narrow strokes in the sentence and player overlays.
+   const after=spans.slice(i+1);
+   if(!after.length||after[0].x-spans[i].r>9*z||after.at(-1).r-spans[i].r>38*z)continue;
+  }else if(Math.abs(end-cx)>32*z)continue;
+  if(+value<=60)return +value;
+ }
+}
+function draftClock(im,fr,b){
+ clockFonts??=buildClockFonts();
+ const {x,y,s}=b.picks[0],small=(y-fr.t)/s>4.38;
+ const z=s/(small?139:158),cy=y-(small?386:337)*z;
+ const left=x+(small?320:340)*z,right=b.picks[4].x+(small?42:54)*z;
+ let waiting=false;
+ for(const [side,mid] of [["survivor",left],["hunter",right]]){
+  const seconds=clockAt(im,mid+34*z,cy,z,false);
+  if(seconds!=null)return {side,seconds};
+  const sig=word(im,mid,cy,398*z,34*z);
+  if(sig&&clockFonts.wait.some(t=>Math.abs(sig.ratio-t.ratio)<3&&dot(sig.v,t.v)>.51))waiting=true;
+ }
+ if(waiting)return {waiting:true};
+}
 function reader(catalog){
  let dict;
- function scan(im,previous=[],allowInset=true){
+ function scan(im,previous=[],allowInset=true,preferMap=false){
   if(!dict&&catalog)dict=fonts(catalog);
-  const fr=active(im),{w,t,r}=fr,b=boxes(im,fr,dict?.[0]);
+  const fr=active(im),{w,t,r}=fr;
+  const measured=preferMap?spawnGrid(im,fr):null;
+  const b=measured?null:boxes(im,fr,dict?.[0]);
   if(!b){
    const cards=area(im,fr);
    if(!cards){
     if(lobby(im,fr))return {kind:"lobby"};
-    const grid=spawnGrid(im,fr);
+    const grid=measured||spawnGrid(im,fr);
     if(grid)return {kind:"area",icons:[],hunter:"",ready:false,grid};
     const inner=allowInset&&insetFrame(im);
     if(!inner)return;
@@ -545,7 +632,9 @@ function reader(catalog){
     }
     return green>6;
    });
-   return {kind:"area",icons,hunter,ready:checks.every(Boolean),checks,grid:spawnGrid(im,fr)};
+   clockFonts??=buildClockFonts();
+   const seconds=clockAt(im,w*.293,cards[0].y-106*z,z,true);
+   return {kind:"area",icons,hunter,ready:checks.every(Boolean),checks,grid:measured||spawnGrid(im,fr),clock:{seconds}};
   }
   const refs=[],empty=[],conflicts={},named=[];
   function read({x,y,s},role,ban,index){
@@ -572,7 +661,8 @@ function reader(catalog){
   const map=readName(word(im,w*.5,t+122*r,w*.42,36*r),dict?.[2]);
   const locks=[];
   const phase=stageName(im,b,picks,bans,locks);
-  return {kind:"draft",picks,bans,phase,map,refs,empty,conflicts,locks,named};
+  const assigning=(b.picks[0].y-fr.t)/b.picks[0].s<=4.38;
+  return {kind:"draft",picks,bans,phase,map,refs,empty,conflicts,locks,named,assigning,clock:draftClock(im,fr,b)};
  }
  return scan;
 }
@@ -709,5 +799,5 @@ function scene(im){
  }
  return loading(im,w,t,h)?"loading":"";
 }
-return {reader,result,summary,tracker,scene};
+return {reader,result,summary,tracker,scene,grid:im=>spawnGrid(im,active(im))};
 })();

@@ -96,7 +96,7 @@ const CastEffects=(()=>{
   <path stroke="#ffbea4" opacity=".65" d="M24 134 110 98 101 26 160 65 209 92 219 26M44 43 84 153 160 279 231 162 276 43M296 134 209 92 160 65 110 98 84 153 160 216 231 162 209 92"/>
   <path stroke="#fff3da" stroke-width="5" d="M4 133H92L112 113 133 162 161 69 180 195 206 133H316"/>
  </svg>`;
- function mount(stage,board,art,line){
+ function mount(stage,board,art,line,lineup){
   const motion=matchMedia("(prefers-reduced-motion: reduce)");
   const toggle=$("#castMotion"),preview=$("#castPreview");
   const layer=document.createElement("div");
@@ -107,7 +107,7 @@ const CastEffects=(()=>{
   let prior,choice,frame,exit,preference=null,example=0,screenAnimations=[];
   const isHunter=x=>x.kind==="PICK"&&x.role==="hunter";
   const pending=[];
-  let playing=[],revealedHunter="";
+  let playing=[],revealedHunter="",stopBreak;
   function stopReveal(){
    if(playing[0]?.key&&isHunter(playing[0])&&exit?.currentTime>=840)revealedHunter=playing[0].name;
    exit?.cancel();exit=null;playing=[];show.replaceChildren();
@@ -119,6 +119,7 @@ const CastEffects=(()=>{
   // The OS supplies the default until the director explicitly makes a choice.
   const active=()=>preference??!motion.matches;
   function clear(){
+   stopBreak?.();stopBreak=null;
    pending.length=0;stopReveal();cut.replaceChildren();
    screenAnimations.forEach(a=>a.cancel());screenAnimations=[];
   }
@@ -135,13 +136,13 @@ const CastEffects=(()=>{
    preference=!active();refresh();
    try{localStorage.setItem("manorCast.motion",preference?"on":"off");}catch{}
   };
-  function transition(next){
-   // Leave the entire area selection and the first live frame unobstructed.
+  function transition(next,pane){
    if(next===1){
+    if(pane)stopBreak=CastBreak.play(board,cut,pane);
     for(const el of board.querySelectorAll(".onScore,.onTitle,.onRound,.liveNames")){
      const dx=el.classList.contains("onScore")?(el.offsetLeft<900?-100:100):0;
      screenAnimations.push(el.animate([{opacity:0,transform:"translate("+dx+"px,"+(dx?0:38)+"px)"},{opacity:1,transform:"none"}],
-      {duration:410,easing:"cubic-bezier(.15,.8,.16,1)"}));
+      {delay:pane?620:0,fill:"backwards",duration:410,easing:"cubic-bezier(.15,.8,.16,1)"}));
     }
     return;
    }
@@ -201,13 +202,19 @@ const CastEffects=(()=>{
    play(pending.splice(0,isHunter(pending[0])||isHunter(pending[1]||{})?1:2));
   }
   if(preview)preview.onclick=()=>{
-   pending.length=0;
-   const step=example++%3,kind=step?"PICK":"BAN",role=step===2?"hunter":"survivor";
+   clear();
+   const step=example++%4,kind=step?"PICK":"BAN",role=step===2?"hunter":"survivor";
+   if(step===3){
+    const temp=document.createElement("template");
+    temp.innerHTML=lineup(frame);
+    stopBreak=CastBreak.play(board,cut,temp.content.firstElementChild,true);
+    preview.blur();return;
+   }
    const existing=prior?.items.find(x=>x.kind===kind&&x.role===role);
    play([existing||{kind,role,name:step===2?"書記官":Catalog.survivor[step].name,team:frame?.m?.teams[0]}],true);
    preview.blur();
   };
-  function update(data,base,f,next,auto){
+  function update(data,base,f,next,auto,outgoing){
    const id=JSON.stringify([data.matches.length,f.i,f.k]);
    const old=prior,from=choice;
    const items=decisions(base,f,old?.id===id?old:null);
@@ -216,7 +223,7 @@ const CastEffects=(()=>{
    if(switched||old?.id!==id)clear();
    if(old?.id!==id||next===8||next===6)revealedHunter="";
    if(!active()||!old)return;
-   if(switched)transition(next);
+   if(switched)transition(next,auto&&old.id===id&&from===3?outgoing:null);
    if(old.id!==id||f.done||f.judge)return;
    // Never cover spawn selection. If the first reliable hunter name came
    // from that screen, break the glass on the hunter's panel at load time.

@@ -1,0 +1,156 @@
+"use strict";
+// Local broadcast time only. Expiry never submits a choice or changes scene.
+const CastClock=(()=>{
+ const steps=[
+  ["サバイバー BAN ①・2人",40],["サバイバー PICK ①・2人",40],
+  ["サバイバー BAN ②・1人",40],["サバイバー PICK ②・1人",40],
+  ["サバイバー BAN ③・1人",40],["サバイバー PICK ③・1人",40],
+  ["担当キャラ決定",30],["サバイバー天賦",60],["ハンター PICK",20],["ハンター天賦",40],
+  ["サバイバー エリア選択",30],["ハンター エリア選択",20],["ゲーム開始待機",60]
+ ];
+ function identify(res,last){
+  const {seconds,side,waiting}=res.clock||{};
+  if(res.kind==="area"){
+   if(res.grid?.cells.includes("hunter")||seconds>30)return 12;
+   if(res.ready||res.checks?.every(Boolean))return 11;
+   return 10;
+  }
+  const s=res.picks.slice(0,4).filter(Boolean).length,b=res.bans[0].filter(Boolean).length;
+  if(res.phase==="天賦確定")return 9;
+  if(res.phase==="ハンター天賦")return 9;
+  if(s===4&&side==="hunter")return last===9||seconds>20?9:8;
+  if(res.phase==="サバイバー天賦")return 7;
+  if(res.picks[4]||res.phase==="ハンター PICK")return 8;
+  if(waiting&&last===7&&s===4)return 7;
+  if(s===4&&side==="survivor"&&(seconds>30||last>=7))return 7;
+  if(res.phase==="サバイバー確定"||s===4&&res.assigning)return 6;
+  if(waiting){
+   // Between steps the game shows the completed group, not the next one.
+   if(s===4)return 5;
+   if(b>=4)return 4;
+   if(s>=3)return 3;
+   if(b>=3)return 2;
+   return s>=2?1:0;
+  }
+  if(res.phase==="ハンター BAN")return null;
+  if(side==="hunter"||!side&&res.phase==="サバイバー BAN")return s>=3?4:s>=2?2:0;
+  return b>=4?5:b>=3?3:1;
+ }
+ function create(){
+  let current,pending,recovery;
+  function reset(){current=pending=recovery=null;}
+  function start(index,waiting,seconds,now,source){
+   const cap=waiting?5:steps[index][1];
+   const n=Number.isInteger(seconds)&&seconds>=0&&seconds<=cap?seconds:null;
+   current={index,waiting,cap,end:now+1000*(n??cap),seen:n==null?null:now,number:n,manual:source==="manual",
+    verifyAreaUntil:index===12&&n>30?now+1800:0};
+   pending=recovery=null;
+  }
+  function snapshot(now){
+   if(!current)return null;
+   let {index,waiting,cap,end,seen,manual}=current;
+   // If the next clock is hidden, estimate just the following step. Never
+   // free-run through several choices or enter the area scene on a timer.
+   if(waiting&&now>=end&&index<9){
+    index++;waiting=false;cap=steps[index][1];end+=cap*1000;seen=null;manual=false;
+   }
+   const left=Math.max(0,end-now);
+   return {index,waiting,cap,label:waiting?"次は "+steps[index+1][0]:steps[index][0],
+    seconds:Math.ceil(left/1000),fraction:left/(cap*1000),
+    source:manual?"手動":seen!=null&&now-seen<=1800?"映像":"推定"};
+  }
+  function observe(res,now=performance.now(),live=true){
+   const step=identify(res,current?.index);
+   if(step==null){reset();return;}
+   const waiting=step<10&&(!!res.clock?.waiting||res.phase==="天賦確定");
+   let seconds=res.clock?.seconds;
+   if(waiting||seconds>steps[step][1])seconds=undefined;
+   if(live&&current){
+    // Each half starts with a reset. Never rewind on a single lost portrait,
+    // a dimmed ready check or a delayed frame from the preceding step.
+    if(step<current.index||step===current.index&&current.waiting&&!waiting){
+     // A false wait or a single misread of the area header must not lock
+     // out the real clock. Require two matching reads of that same turn.
+     const sameTurn=step===current.index||step>=10&&now<current.verifyAreaUntil;
+     if(!sameTurn||current.manual||seconds==null){recovery=null;return;}
+     if(!recovery||recovery.step!==step||now-recovery.time>1200||Math.abs(recovery.n-seconds)>1){
+      recovery={step,n:seconds,time:now};return;
+     }
+     start(step,false,seconds,now);return;
+    }
+    recovery=null;
+   }
+   if(!current||step!==current.index||waiting!==current.waiting){
+    start(step,waiting,seconds,now);return;
+   }
+   if(seconds==null||live&&current.number===seconds&&!current.manual){pending=null;return;}
+   const drift=seconds-snapshot(now).seconds;
+   if(live&&current.seen!=null&&Math.abs(drift)>1){
+    if(!pending||now-pending.time>1200||Math.abs(pending.n-seconds)>1){
+     pending={n:seconds,time:now};return;
+    }
+   }
+   pending=null;
+   // Multiple reads of a single displayed second must not restart it.
+   current.end=now+seconds*1000;
+   current.manual=false;current.number=seconds;current.seen=now;
+  }
+  return {observe,snapshot,reset,set:(step,wait,seconds,now=performance.now())=>start(step,wait,seconds,now,"manual")};
+ }
+ const clock=create();
+ let enabled=true;
+ function paint(){
+  const el=document.querySelector("#castBoard .castClock");
+  if(!el)return;
+  const value=clock.snapshot(performance.now());
+  el.hidden=!value||!enabled||((value.index>=10)!==!!el.closest(".spawn"));
+  if(el.hidden)return;
+  const {label,seconds,waiting,fraction,source}=value;
+  const key=[label,seconds,waiting,source].join("/");
+  if(el.dataset.value!==key){
+   el.dataset.value=key;
+   el.dataset.urgent=String(!waiting&&seconds<=5);
+   el.querySelector("b").textContent=label;
+   el.querySelector("span").textContent=(waiting?"待機　":"残り　")+source;
+   el.querySelector("em").textContent=String(seconds).padStart(2,"0");
+  }
+  el.style.setProperty("--left",fraction);
+ }
+ function mount(stage){
+  try{enabled=localStorage.getItem("manorCast.clock")!=="off";}catch{}
+  const timer=setInterval(()=>{if(!stage.isConnected){clearInterval(timer);return;}paint();},100);
+ }
+ function controls(el){
+  const choices=steps.flatMap(([label,limit],i)=>[
+   '<option value="'+i+'">'+label+'（'+limit+'秒）</option>',
+   ...(i<10?['<option value="'+i+'w">待機 5秒 ／ 次は '+steps[i+1][0]+'</option>']:[])
+  ]);
+  el.innerHTML='<label><input type="checkbox" '+(enabled?"checked":"")+'> 残り時間を配信に表示</label>'+
+   '<details><summary>タイマーの補正</summary><p>映像の秒数を優先します。読み取れない間は推定表示です。カウントがゼロになっても選択や試合は自動確定しません。</p>'+
+   '<div class="analysisTools"><select aria-label="進行段階">'+choices.join("")+'</select><input type="number" min="0" aria-label="残り秒数" style="width:86px">秒'+
+   '<button class="outline" type="button">今の段階に合わせる</button><button class="text" type="button">再検出</button></div></details>';
+  const enabledBox=el.querySelector("input"),select=el.querySelector("select"),number=el.querySelector("input[type=number]");
+  const [set,auto]=el.querySelectorAll("button");
+  enabledBox.onchange=()=>{
+   enabled=enabledBox.checked;paint();
+   try{localStorage.setItem("manorCast.clock",enabled?"on":"off");}catch{}
+  };
+  const limit=()=>select.value.endsWith("w")?5:steps[parseInt(select.value,10)][1];
+  const fill=()=>{
+   const v=clock.snapshot(performance.now());
+   if(v)select.value=v.index+(v.waiting?"w":"");
+   number.max=limit();number.value=v?.seconds??limit();
+  };
+  fill();el.querySelector("details").ontoggle=e=>{if(e.target.open)fill();};
+  select.onchange=()=>{number.max=number.value=limit();};
+  set.onclick=()=>{
+   if(!number.reportValidity())return;
+   clock.set(parseInt(select.value,10),select.value.endsWith("w"),number.value===""?limit():+number.value);
+   paint();
+  };
+  auto.onclick=()=>{clock.reset();paint();};
+ }
+ return {create,steps,observe:clock.observe,reset:clock.reset,paint,mount,controls,
+  html:'<div class="castClock" hidden><div><span></span><b></b></div><em></em></div>'};
+})();
+if(typeof module!=="undefined")module.exports=CastClock;

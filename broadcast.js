@@ -219,7 +219,7 @@ const Broadcast=(()=>{
    <div class="onDesk">${mainMap}
     ${maps.length?`<div class="onMaps">MAP BAN　${maps.map(esc).join(" / ")}</div>`:""}
     <div class="onFight"><b>${names(sv)}</b> ${sv==null?"VS":f.total[side]+" : "+f.total[hu]} <b>${names(sv==null?null:hu)}</b></div>
-    <strong>${line(phase,17)}</strong><small>${line(last||data.title,20)}</small></div>
+    <strong>${line(phase,17)}</strong><small>${line(last||data.title,20)}</small>${CastClock.html}</div>
    ${hunter}
   </div>`;
  }
@@ -241,6 +241,7 @@ const Broadcast=(()=>{
   const f=overlay?base:Analysis.decorate(base,[latest.matches.length,base.i,base.k,base.m?.date].join("/"));
   const automatic=overlay?5:autoScene(latest,f);
   const choice=scene===7?8:scene||automatic;
+  const outgoing=!scene&&choice===1&&stage.dataset.scene==="3"?board.querySelector(".onLineup"):null;
   const changed=stage.dataset.scene!==String(choice);
   if(changed){
    board.getAnimations().forEach(a=>a.cancel());
@@ -252,7 +253,8 @@ const Broadcast=(()=>{
    Spawn.paint(board,f,art,line);
    board.last=null;
   }else if(html!==board.last){board.innerHTML=html;board.last=html;}
-  effects.update(latest,base,f,choice,!scene);
+  effects.update(latest,base,f,choice,!scene,outgoing);
+  if(!overlay)CastClock.paint();
   if(!overlay)$("#castScene").value=scene;
  }
  function fit(){
@@ -329,6 +331,7 @@ const Broadcast=(()=>{
   }catch{report("音声の選択を中止しました。映像はそのまま続きます。");}
  }
  function stop(){
+  CastClock.reset();
   clearSound();
   const old=stream;stream=null;
   old?.getTracks().forEach(t=>t.stop());
@@ -384,7 +387,7 @@ const Broadcast=(()=>{
    <button id="scanOpen" class="outline">${admin?"映像解析・同期":"映像解析"}</button>
    <button id="statsOpen" class="outline">試合後分析</button>
    <button id="castMotion" class="outline" title="演出の切り替え（E）">演出 ON</button>
-   <button id="castPreview" class="text" title="配信にも映ります。BAN → サバイバーPICK → ハンターPICK の順に確認">演出確認</button>
+   <button id="castPreview" class="text" title="配信にも映ります。BAN → サバイバーPICK → ハンターPICK → 試合開始 の順に確認">演出確認</button>
    <button id="castFull" class="outline">全画面</button><span id="castInfo" role="status">第五人格の観戦ウィンドウを選択 → 全画面 → Discordでこのウィンドウを共有</span>
    <button id="castOBS" class="text">OBS用URLをコピー</button></div>`}
    <div id="castHost"><div id="castStage">
@@ -396,8 +399,9 @@ const Broadcast=(()=>{
   document.body.append(host);
   stage=$("#castStage");board=$("#castBoard");
   observer=new ResizeObserver(fit);observer.observe($("#castHost"));fit();
-  effects=CastEffects.mount(stage,board,art,line);
+  effects=CastEffects.mount(stage,board,art,line,f=>draftScene(latest,f,true));
   if(overlay)return;
+  CastClock.mount(stage);
   $("#castScene").onchange=e=>{scene=Number(e.target.value);draw();e.target.blur();};
   document.addEventListener("keydown",e=>{
    if(document.querySelector("dialog[open]")||e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target.tagName==="SELECT"||!stage.isConnected)return;

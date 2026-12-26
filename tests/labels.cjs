@@ -9,7 +9,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
    const scan=Vision.reader(Catalog);
    const c=document.createElement("canvas"),ctx=c.getContext("2d",{willReadFrequently:true});
    const names=["気象学者","幸運児","一等航海士","呪術師"];
-   function read(width,hunter,borders=true,shift=0){
+   function read(width,hunter,borders=true,shift=0,timer){
     const scale=width/1918;c.width=width;c.height=Math.round(935*scale);
     ctx.scale(scale,scale);ctx.fillStyle="#162938";ctx.fillRect(0,0,1918,935);
     ctx.lineWidth=2;ctx.strokeStyle="#cde";ctx.fillStyle="white";ctx.textAlign="center";
@@ -20,8 +20,14 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
      ctx.font='bold 22px Meiryo';
      ctx.fillText(i===4?"写真家":"User"+i,cx,823);
     });
+    if(timer!=null){
+     ctx.font="bold 26px Meiryo";ctx.fillStyle=timer<6?"#ef342c":"#66ffff";
+     ctx.fillText(String(timer),590,274);
+     return scan(ctx.getImageData(0,0,c.width,c.height))?.clock?.seconds;
+    }
     return scan(ctx.getImageData(0,0,c.width,c.height))?.picks;
    }
+   const times=[read(1918,"未選択",true,0,56),read(1280,"書記官",true,0,5)];
    const drafts=[read(1918,"書記官"),read(1280,"「書記官」",true,30),read(1918,"キーガン"),read(1918,"書記官",false),read(1280,"未選択")];
    names.splice(0,4,"闘牛士","「脱出マスター」","ポストマン","脱出マスター");
    const changed=[1918,1280].map(w=>read(w,"書記官"));
@@ -90,9 +96,10 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
    }
    stamp(1,.5,0);stamp(2,1,1);stamp(3,0,0);stamp(3,1,1);
    const counts=scan(ctx.getImageData(0,0,c.width,c.height)).icons.map(o=>o.talents.map(t=>t.key).join(""));
-   return {drafts,changed,talent,signals,grid,cards:area?.icons?.length,iconWidth:area?.icons?.[0]?.w,counts};
+   return {times,drafts,changed,talent,signals,grid,cards:area?.icons?.length,iconWidth:area?.icons?.[0]?.w,counts};
   });
   console.log(rows);
+  assert.deepEqual(rows.times,[56,5]);
   rows.drafts.forEach((r,i)=>assert.deepEqual(r,["気象学者","幸運児","一等航海士","呪術師",i===4?"":"書記官"]));
   assert.deepEqual(rows.grid,["area",3,3,"hunter","locked"]);
   rows.changed.forEach(r=>assert.deepEqual(r,["闘牛士","脱出マスター","ポストマン","脱出マスター","書記官"]));

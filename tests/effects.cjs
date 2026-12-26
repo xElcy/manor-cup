@@ -112,6 +112,15 @@ const root=path.resolve(__dirname,".."),preview=process.env.MANOR_PREVIEW;
    const el=document.querySelector(".fxCard");window.locked=false;updateCast();window.locked=true;updateCast();
    return el===document.querySelector(".fxCard");
   }));
+  // The fourth preview breaks the lineup without changing layout or state.
+  const layout=await p.inputValue("#castScene");
+  await p.click("#castPreview");await p.click("#castPreview");
+  await p.waitForSelector(".fxShatter");
+  await p.waitForFunction(()=>document.querySelector(".fxPane")?.style.clipPath.startsWith("path("));
+  await p.click("#castMotion");
+  assert.equal(await p.locator(".fxPane,.fxShatter").count(),0);
+  assert.equal(await p.inputValue("#castScene"),layout);
+  await p.click("#castMotion");
   // Reproduce a first visit on a PC with motion reduction already enabled.
   await p.evaluate(()=>localStorage.removeItem("manorCast.motion"));
   await p.emulateMedia({reducedMotion:"reduce"});

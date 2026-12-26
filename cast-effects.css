@@ -1,6 +1,8 @@
 /* All lengths are in the 1920 × 1080 stage coordinate space. */
 #castEffects,.fxCut,.fxShow{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 #castEffects{z-index:3}
+#castStage.motionOn #castBoard .fxPane{animation:none;z-index:2;pointer-events:none}
+.fxShatter{display:block;width:100%;height:100%}
 #castSignal{z-index:4}
 .fxCut i{position:absolute;left:0;top:-10%;width:100%;height:120%;background:linear-gradient(90deg,#241f24,#10111a 68%,#312227);border-right:10px solid #c49b66;animation:fxSweep .46s cubic-bezier(.65,.04,.29,.96) both}
 .fxCut i:nth-child(2){width:18%;background:#6f242a;border:3px solid #dbbc82;animation-delay:45ms}

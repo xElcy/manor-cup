@@ -51,12 +51,25 @@
 .spFoot span{color:var(--tint)}
 .spFoot strong{font-size:29px;color:white}
 .spFoot b{letter-spacing:.42em}
-.motionOn .spMap{animation:spUnfold .52s cubic-bezier(.22,.85,.25,1) both}
-.motionOn .spWing{animation:spWingIn .58s ease-out both}
-.motionOn .spRight{--slide:100px}
-.motionOn .spSeal.spEnter canvas{animation:spDrop .39s var(--delay) both}
-.motionOn .spSeal i{animation:spWave .52s calc(var(--delay) + .21s) both}
-@keyframes spUnfold{from{transform:perspective(1250px) rotateX(25deg) scale(.63);opacity:.15}72%{transform:scale(1.018)}}
-@keyframes spWingIn{from{transform:translateX(var(--slide,-100px));opacity:0}}
-@keyframes spDrop{0%{transform:scale(1.95);opacity:0}62%{transform:scale(.88);opacity:1}82%{transform:scale(1.09)}100%{transform:scale(1)}}
-@keyframes spWave{0%{transform:scale(.8);opacity:1;box-shadow:0 0 20px 5px var(--accent)}100%{transform:scale(2.05);opacity:0}}
+.spSweep{position:absolute;inset:0;overflow:hidden}
+.spSweep:before{content:"";position:absolute;inset:0;opacity:0;background:linear-gradient(110deg,transparent 34%,#ffd48540 43%,#fff8daaa 49%,#fff9e4 49.5%,#edbb655c 50%,transparent 60%)}
+.spCompass,.spSparks{position:absolute;top:49%;left:50%;translate:-50% -50%;height:72%;aspect-ratio:1;border-radius:50%;opacity:0}
+.spCompass{background:repeating-conic-gradient(#ffdea1 0deg 1deg,transparent 1deg 10deg),repeating-conic-gradient(white 0deg 3deg,transparent 3deg 45deg);
+ mask-image:radial-gradient(transparent 46%,black 47% 62%,transparent 63%);border:2px solid white}
+.spSparks{height:102%;background:repeating-conic-gradient(from 17deg,#fffacb 0deg .9deg,transparent 1.5deg 31deg),repeating-conic-gradient(var(--tint) 0deg 1.5deg,transparent 2deg 45deg);
+ mask-image:radial-gradient(transparent 28%,black 41%,transparent 69%)}
+.motionOn .spMap{animation:spUnfold .48s cubic-bezier(.16,.8,.2,1) both}
+.motionOn .spSweep:before{animation:spSweep .59s ease-out both}
+.motionOn .spWing{animation:spWingIn .46s cubic-bezier(.17,.84,.22,1) both}
+.motionOn .spRight{--slide:300px}
+.motionOn .spSeal.spEnter canvas{animation:spDrop .44s var(--delay) both}
+.motionOn .spSeal i{animation:spWave .58s calc(var(--delay) + .12s) both}
+.motionOn .spSeal .spCompass{animation:spDial .64s var(--delay) both}
+.motionOn .spSeal .spSparks{animation:spBurst .48s calc(var(--delay) + .15s) both}
+@keyframes spUnfold{from{transform:perspective(1200px) rotateX(37deg) rotateZ(-5deg) scale(.54);opacity:.45}55%{transform:perspective(1200px) rotateX(-3deg) scale(1.046)}79%{transform:scale(.992)}to{transform:none}}
+@keyframes spSweep{0%{transform:translateX(-72%);opacity:0}28%{opacity:.84}100%{transform:translateX(74%);opacity:0}}
+@keyframes spWingIn{from{transform:translateX(var(--slide,-300px));opacity:0}75%{transform:translateX(calc(var(--slide,-300px) * -.03))}}
+@keyframes spDrop{0%{transform:translateY(-60px) scale(2.55);opacity:0}48%{transform:translateY(4px) scale(.8);opacity:1}73%{transform:scale(1.15)}100%{transform:scale(1)}}
+@keyframes spDial{0%{opacity:0;transform:scale(1.9) rotate(-95deg)}35%{opacity:1;transform:scale(.94) rotate(0)}100%{opacity:0;transform:scale(1.19) rotate(45deg)}}
+@keyframes spBurst{from{opacity:0;transform:scale(.4)}18%{opacity:1}to{opacity:0;transform:scale(1.45)}}
+@keyframes spWave{0%{transform:scale(.65);opacity:1;box-shadow:0 0 20px 8px var(--accent)}100%{transform:scale(2.47);opacity:0}}

@@ -71,8 +71,12 @@ const root=path.resolve(__dirname,".."),preview=process.env.MANOR_PREVIEW;
   await p.keyboard.press("e");
   await p.click("#castPreview");assert.equal(await cards.count(),1);
   await p.emulateMedia({reducedMotion:"reduce"});
-  await p.waitForSelector("#castMotion:disabled");
+  await p.click("#castMotion");
   assert.equal(await cards.count(),0);
+  assert.equal(await p.innerText("#castMotion"),"演出 OFF");
+  assert(await p.isDisabled("#castPreview"));
+  await p.keyboard.press("e");
+  assert.equal(await p.innerText("#castMotion"),"演出 ON");
   await p.emulateMedia({reducedMotion:"no-preference"});
   await p.click("#castPreview");await p.waitForSelector(".fxCard",{state:"detached"});
   // A provisional OCR pick is visible on the strip but must not trigger the reveal.
@@ -93,6 +97,23 @@ const root=path.resolve(__dirname,".."),preview=process.env.MANOR_PREVIEW;
    const el=document.querySelector(".fxCard");window.locked=false;updateCast();window.locked=true;updateCast();
    return el===document.querySelector(".fxCard");
   }));
+  // Reproduce a first visit on a PC with motion reduction already enabled.
+  await p.evaluate(()=>localStorage.removeItem("manorCast.motion"));
+  await p.emulateMedia({reducedMotion:"reduce"});
+  await p.reload();
+  await p.waitForSelector("#castMotion:enabled");
+  assert.equal(await p.innerText("#castMotion"),"演出 OFF");
+  await p.click("#castMotion");
+  assert.equal(await p.innerText("#castMotion"),"演出 ON");
+  await p.click("#castPreview");
+  await p.waitForSelector(".fxLock");
+  assert.equal(await p.locator(".fxLock").evaluate(el=>getComputedStyle(el).animationName),"fxStamp");
+  await p.reload();await p.waitForSelector("#castPreview:enabled");
+  assert.equal(await p.innerText("#castMotion"),"演出 ON");
+  await p.click("#castMotion");
+  await p.emulateMedia({reducedMotion:"no-preference"});
+  await p.reload();await p.waitForSelector("#castMotion:enabled");
+  assert.equal(await p.innerText("#castMotion"),"演出 OFF");
   assert.deepEqual(errors,[]);
   console.log("BAN / PICK, team, batch, redraw, undo, blank, preview, motion, cleanup OK");
  }finally{await browser.close();}

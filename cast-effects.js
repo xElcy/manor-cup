@@ -59,24 +59,29 @@ const CastEffects=(()=>{
   layer.innerHTML=steel+'<div class="fxCut"></div><div class="fxShow"></div>';
   stage.append(layer);
   const cut=layer.querySelector(".fxCut"),show=layer.querySelector(".fxShow");
-  let prior,choice,frame,exit,enabled=true,example=0,screenAnimations=[];
-  try{enabled=localStorage.getItem("manorCast.motion")!=="off";}catch{}
-  const active=()=>enabled&&!motion.matches;
+  let prior,choice,frame,exit,preference=null,example=0,screenAnimations=[];
+  try{
+   const stored=localStorage.getItem("manorCast.motion");
+   if(stored==="on"||stored==="off")preference=stored==="on";
+  }catch{}
+  // The OS supplies the default until the director explicitly makes a choice.
+  const active=()=>preference??!motion.matches;
   function clear(){
    exit?.cancel();show.replaceChildren();cut.replaceChildren();
    screenAnimations.forEach(a=>a.cancel());screenAnimations=[];
   }
   function refresh(){
-   clear();stage.classList.toggle("motionOff",!active());
+   clear();stage.classList.toggle("motionOn",active());
    if(!toggle)return;
-   toggle.disabled=motion.matches;toggle.setAttribute("aria-pressed",String(active()));
-   toggle.textContent=motion.matches?"演出 OFF（端末設定）":active()?"演出 ON":"演出 OFF";
+   toggle.setAttribute("aria-pressed",String(active()));
+   toggle.textContent=active()?"演出 ON":"演出 OFF";
    preview.disabled=!active();
   }
-  motion.addEventListener("change",refresh);refresh();
+  const followDevice=()=>{if(preference===null)refresh();};
+  motion.addEventListener("change",followDevice);refresh();
   if(toggle)toggle.onclick=()=>{
-   enabled=!enabled;refresh();
-   try{localStorage.setItem("manorCast.motion",enabled?"on":"off");}catch{}
+   preference=!active();refresh();
+   try{localStorage.setItem("manorCast.motion",preference?"on":"off");}catch{}
   };
   function transition(next){
    // Leave the entire area selection and the first live frame unobstructed.
@@ -153,7 +158,7 @@ const CastEffects=(()=>{
    if(removed){exit?.cancel();show.replaceChildren();}
    if(added.length)play(added.slice(-2));
   }
-  return {update,destroy(){clear();motion.removeEventListener("change",refresh);layer.remove();}};
+  return {update,destroy(){clear();motion.removeEventListener("change",followDevice);layer.remove();}};
  }
  return {mount};
 })();

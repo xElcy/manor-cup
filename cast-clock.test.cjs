@@ -76,3 +76,30 @@ test("待機や開始前の秒数の誤読は、同じ段階の連続した読�
  assert.equal(c.snapshot(1840).index,10);
  assert.equal(c.snapshot(1840).seconds,20);
 });
+test("誤って先の段階を表示しても左右のカウントが続けばやり直さずに復帰",()=>{
+ const c=Clock.create();
+ c.observe(draft(4,5,"ハンター天賦",{side:"hunter",seconds:34}),0);
+ const active=seconds=>draft(4,4,"サバイバー天賦",{side:"survivor",seconds});
+ c.observe(active(52),180);
+ assert.equal(c.snapshot(180).index,9);
+ c.observe(active(51),460);
+ assert.equal(c.snapshot(460).index,7);
+ assert.equal(c.snapshot(460).seconds,51);
+ c.observe(draft(4,4,"サバイバー確定",{waiting:true}),900);
+ c.observe(draft(4,3,"サバイバー天賦",{side:"hunter",seconds:17}),6040);
+ assert.equal(c.snapshot(6040).index,8);
+ assert.equal(c.snapshot(6040).seconds,17);
+});
+test("読み取りの抜けを挟んでも秒数を補正し、同じ数字では延長しない",()=>{
+ const c=Clock.create(),r=n=>draft(2,2,"サバイバー BAN",{side:"hunter",seconds:n});
+ c.observe(r(38),0);c.observe(r(13),240);c.observe(r(),490);
+ c.observe(r(12),770);c.observe(r(12),1340);
+ assert.equal(c.snapshot(1800).seconds,11);
+});
+test("4人目の仮選択が早くても40秒枠を天賦に飛ばさない",()=>{
+ const c=Clock.create();
+ c.observe(draft(4,4,"サバイバー PICK",{side:"survivor",seconds:37}),100);
+ assert.equal(c.snapshot(100).index,5);
+ c.observe(draft(4,4,"サバイバー PICK",{waiting:true}),700);
+ assert.equal(c.snapshot(700).label,"次は 担当キャラ決定");
+});

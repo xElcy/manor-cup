@@ -23,6 +23,18 @@ const root=path.resolve(__dirname,".."),preview=process.env.MANOR_PREVIEW;
   });
   await p.goto("https://cup.test/?view=cast#~"+"W".repeat(22),{waitUntil:"domcontentloaded"});
   await p.waitForSelector("#castMotion");
+  const peaks=await p.evaluate(async()=>{
+   const levels=[];
+   for(const kind of ["ban","pick","hunter","glass"]){
+    const ctx=new OfflineAudioContext(1,96000,48000);
+    CastAudio.render(ctx,ctx.destination,kind,0);
+    const audio=(await ctx.startRendering()).getChannelData(0);
+    levels.push(audio.reduce((a,v)=>Math.max(a,Math.abs(v)),0));
+   }
+   return levels;
+  });
+  console.log("Effect peaks before volume control",peaks);
+  assert(peaks.every(v=>v>.05&&v*.5<1));
   const cards=p.locator(".fxCard");
   const snap=async (name,time=850)=>{
    if(!preview)return;
@@ -129,10 +141,17 @@ const root=path.resolve(__dirname,".."),preview=process.env.MANOR_PREVIEW;
   assert.equal(await p.innerText("#castMotion"),"演出 OFF");
   await p.click("#castMotion");
   assert.equal(await p.innerText("#castMotion"),"演出 ON");
+  await p.click("#fxMix summary");
+  await p.locator("#fxMix input[type=range]").fill("23");
+  assert.equal(await p.innerText("#fxMix output"),"23%");
+  await p.locator("#fxMix input").first().uncheck();
+  assert.equal(await p.innerText("#fxMix summary"),"効果音 OFF");
+  await p.click("#fxMix summary");
   await p.click("#castPreview");
   await p.waitForSelector(".fxLock");
   assert.equal(await p.locator(".fxLock").evaluate(el=>getComputedStyle(el).animationName),"fxStamp");
   await p.reload();await p.waitForSelector("#castPreview:enabled");
+  assert.equal(await p.innerText("#fxMix summary"),"効果音 OFF");
   assert.equal(await p.innerText("#castMotion"),"演出 ON");
   await p.click("#castMotion");
   await p.emulateMedia({reducedMotion:"no-preference"});

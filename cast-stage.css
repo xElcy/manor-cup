@@ -1,0 +1,105 @@
+.bpStage{
+ --edge-light:linear-gradient(90deg,#876340,#f9dead 22%,#aa8050 43%,#fff0be 50%,#aa8050 57%,#f9dead 78%,#876340);
+ --title:Georgia,"Yu Mincho",serif;
+}
+#castBoard>.bpStage{inset:0;display:block;overflow:hidden;background:#0a101d;color:white;isolation:isolate}
+.bpWorld,.bpWorld:after,.bpWorld img,.bpLight{position:absolute;inset:0}
+.bpWorld{background:var(--poster) center/cover}
+.bpWorld img{width:100%;height:100%;object-fit:cover;filter:saturate(.72) contrast(1.08) brightness(.92)}
+.bpWorld:after{content:"";background:linear-gradient(180deg,#07101bd9 2%,#0c132744 33%,#0c192936 55%,#060915 83%),radial-gradient(ellipse at 49% 27%,transparent 17%,#08091588 72%)}
+.bpLight{right:26%;background:radial-gradient(ellipse at 43% 52%,var(--tint),var(--accent) 42%,transparent 73%);mix-blend-mode:screen;opacity:.4;mask-image:linear-gradient(100deg,#000 78%,transparent 94%)}
+.bpLight.right{left:51%;right:-11%;opacity:.57;mask-image:linear-gradient(100deg,transparent 6%,#000 33%)}
+.bpHeader{position:absolute;inset:0 0 auto;display:grid;grid-template-columns:1fr 470px 1fr;height:124px;background:var(--edge-light) bottom/100% 2px no-repeat,#090e1ae0;z-index:6}
+.bpTeam{display:flex;align-items:center;gap:22px;padding:0 48px 2px 70px;text-shadow:0 2px 6px #0007;
+ background:linear-gradient(115deg,var(--shadow),transparent 82%),linear-gradient(110deg,var(--accent) 6%,transparent 6.1% 6.8%,var(--accent) 7% 7.4%,transparent 7.5%)}
+.bpTeam:last-child{flex-direction:row-reverse;text-align:right;padding:0 70px 2px 48px;
+ background:linear-gradient(-115deg,var(--shadow),transparent 82%),linear-gradient(-110deg,var(--accent) 6%,transparent 6.1% 6.8%,var(--accent) 7% 7.4%,transparent 7.5%)}
+.bpTeam>div{flex:1;min-width:0}
+.bpTeam b{display:block;font-size:40px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpTeam b.small{font-size:29px}
+.bpTeam small,.bpMap small{display:block;font:bold 18px/1.4 Georgia,"Yu Gothic UI",serif;letter-spacing:.2em;color:var(--tint)}
+.bpTeam>span{font-size:22px;white-space:nowrap}
+.bpTeam strong{font:700 68px/1 "Times New Roman";color:#fff1cd}
+.bpTeam>small{font:700 17px Arial;letter-spacing:.08em;margin:33px -10px 0}
+.bpMap{display:grid;place-content:center;text-align:center;position:relative;color:#fff6de}
+.bpMap:before{content:"";position:absolute;inset:0 -32px -20px;background:linear-gradient(172deg,#222434,#080e19 80%);clip-path:polygon(0 0,100% 0,91% 82%,50% 100%,9% 82%);z-index:-1}
+.bpMap:after{content:"";position:absolute;inset:0 -32px -21px;background:var(--edge-light);clip-path:polygon(0 0,9% 81%,50% 98%,91% 81%,100% 0,91.4% 82.5%,50% 100%,8.6% 82.5%)}
+.bpMap small{color:#ecc586;letter-spacing:.12em}
+.bpMap b{font:800 39px/1.55 var(--title);letter-spacing:.08em}
+.bpHistory{position:absolute;left:25px;top:136px;max-width:1200px;z-index:5}
+.bpHistory.right{left:auto;right:25px;max-width:625px}
+.bpHistory .onPrior{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:6px 12px;background:linear-gradient(100deg,#060915eb,#0a0d19b8);border-left:3px solid var(--accent)}
+.bpHistory.right .onPrior{justify-content:flex-end;border-left:0;border-right:3px solid var(--accent)}
+.bpHistory .onPrior>div{display:flex;height:auto;gap:3px;padding:0;border:none}
+.bpHistory .onPrior small{font-size:16px;padding:0 3px}
+.bpHistory .onPrior b{display:none}
+.bpHistory .onPrior span{width:46px;height:46px;border-color:#e4c3898f}
+.bpHistory .onPrior.compact span{width:39px;height:39px}
+#castBoard .bpStage .onStrip{position:absolute;inset:196px 0 auto;grid-template-columns:1260px 660px;height:665px;border:none}
+.bpStage:has(.compact) .onStrip{padding-top:52px}
+.bpStage :is(.onFour,.onHunter,.onPlayer){overflow:visible;background:none;border:0;box-shadow:none}
+.bpStage .onFour{padding:0 12px 0 25px}
+.bpStage .onHunter:before,.bpStage .onFour:before,.bpStage .portraitTrim{display:none}
+.bpStage .onHunter{display:grid;grid-template-columns:100%}
+.bpStage .onHunter:after{content:"";position:absolute;z-index:-2;inset:-130px -80px 0;background:url("./art/rose-window.svg") center/contain no-repeat;opacity:.54;mask-image:linear-gradient(transparent,#000 23%,#0009 68%,transparent)}
+#castBoard .bpStage .onPlayer{--rise:10px;--lift:0px;border:0;box-shadow:none;isolation:auto;min-height:0}
+#castBoard .bpStage .onFour .onPlayer:nth-child(even){--rise:-30px;--lift:34px}
+#castBoard .bpStage .onHunter .onPlayer{--rise:-69px;--lift:14px}
+.bpStage .onPlayer:before{inset:0 -40px 0;width:auto;height:auto;transform:none;aspect-ratio:auto;opacity:.86;mask-image:none;
+ background:radial-gradient(ellipse at 50% 95%,#fff5d4 0%,var(--accent) 7%,transparent 24%),radial-gradient(ellipse,#fff7e68c,transparent 67%)}
+.bpStage .onPlayer:after{inset:auto -36px 0;height:133px;z-index:2;background:linear-gradient(transparent,#060a16ed 87%);mask-image:linear-gradient(90deg,transparent,#000 15% 85%,transparent)}
+.bpStage .onPlayer em{font:700 17px Georgia;letter-spacing:.18em;top:53%;color:#fff1ce}
+.bpStage .onPlayer:not(:has(img:not([hidden]))):before{inset:21% 8% 27%;opacity:.67;background:url("./art/rose-window.svg") center/contain no-repeat,radial-gradient(ellipse,#070716eb 25%,transparent 71%)}
+.bpStage .onPlayer:not(:has(img:not([hidden]))) em:before{content:"?";display:block;position:absolute;width:100%;bottom:23px;font:italic 86px Georgia;text-shadow:0 3px 20px #000}
+.bpStage .onPlayer.hot em{filter:drop-shadow(0 0 6px #f5bb58);color:#fff}
+.bpStage .onPlayer img,.bpStage .onPlayer img[data-icon]{position:absolute;inset:var(--rise) auto auto 50%;height:calc(100% - var(--rise));width:160%;object-fit:contain;object-position:center top;transform:translateX(-50%);transform-origin:top;
+ filter:brightness(1.19) saturate(1.12) drop-shadow(-2px -1px 1px #ffefd88c) drop-shadow(12px 10px 8px #050918b8);mask-image:linear-gradient(black 74%,transparent 99%);z-index:1}
+.bpStage .onPlayer img[data-icon]{width:202%;height:170%;mask-image:linear-gradient(#000 42%,transparent 58%)}
+.bpStage .onFour .onPlayer:nth-child(odd) img{z-index:2}
+.bpStage .onHunter .onPlayer img{width:116%}
+.bpStage .onHunter .onPlayer img[data-icon]{width:157%;height:173%}
+#castBoard .bpStage .onLabel{z-index:4;inset:auto 0 calc(9px + var(--lift));padding:14px 11px 13px;font-size:29px;line-height:1.3;display:flex;flex-direction:column-reverse;align-items:center;gap:2px;text-shadow:0 2px 6px black;background:linear-gradient(90deg,transparent,#090d19ec 20% 80%,transparent);box-shadow:none}
+#castBoard .bpStage .onLabel:before,#castBoard .bpStage .onLabel:after{content:"";position:absolute;inset:1px 2% auto;height:2px;background:linear-gradient(90deg,transparent,var(--tint) 40%,#fff7da,var(--tint) 60%,transparent)}
+#castBoard .bpStage .onLabel:after{top:auto;bottom:0;height:1px;opacity:.7}
+#castBoard .bpStage .onLabel small{font:700 22px/1.3 "Yu Gothic UI",sans-serif;max-width:100%;color:var(--tint)}
+.bpStage .onLabel>span{max-width:100%}
+#castBoard .bpStage .onHunter .onLabel{inset-inline:88px;font-size:40px}
+.bpStage .talentText{z-index:4;top:auto;bottom:123px;left:50%;right:auto;transform:translateX(-50%)}
+.bpFooter{position:absolute;inset:auto 0 40px;height:174px;display:grid;grid-template-columns:1fr 526px 1fr;background:var(--edge-light) top/100% 2px no-repeat,linear-gradient(#131b28,#080d19);box-shadow:0 0 55px 18px #060a16;z-index:5}
+.bpBans{display:flex;align-items:center;padding:0 28px;background:linear-gradient(110deg,var(--shadow),transparent 77%)}
+.bpBans:last-child{background:linear-gradient(-110deg,var(--shadow),transparent 77%);justify-content:flex-end}
+.bpStage .cbans{width:100%;display:flex;align-items:center;padding:0;gap:15px;flex-direction:row;color:#e1cdac}
+.bpStage .cbans.survivor{flex-direction:row-reverse}
+.bpStage .cbans strong{width:127px;color:var(--tint);font-size:19px;white-space:nowrap}
+.bpStage .cbans .cbanlist{flex-direction:row;flex:1;min-width:0;gap:8px}
+.bpStage .cbans.survivor .cbanlist{justify-content:flex-end}
+.bpStage .cban{max-width:116px;flex:1;min-width:0;height:132px;background:linear-gradient(#ffffff12,#060b14);border:1px solid #e3cd9a66;overflow:hidden}
+.bpStage .cban img{height:104px;filter:grayscale(.68) brightness(1.24)}
+.bpStage .cban.taken:before{bottom:28px}
+.bpStage .cban span{font-size:18px;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpStage .cban .longBan,.bpStage .cbanlist:has(:nth-child(5)) span{font-size:14px}
+.bpStage .cban:not(.taken,.passedBan):after{content:"";position:absolute;inset:42% 33% 31%;background:#ffffff52}
+.bpStage .cban:not(.taken,.passedBan):before{content:"";position:absolute;inset:27% 39% 52%;border:4px solid #ffffff52;border-radius:18px 18px 0 0}
+#castBoard .bpStage .onDesk{align-content:center;background:linear-gradient(120deg,#10131c,#252838,#0c111c);text-align:center;border-inline:1px solid #c19a5b8f}
+.bpStage .onDesk strong{font-size:32px}
+.bpStage .castClock{height:164px;gap:10px;padding:0 30px;background:none;border:0}
+.bpStage .castClock b{font-size:23px}
+.bpStage .castClock span{font-size:18px;margin-bottom:8px}
+.bpStage .castClock em{font:900 90px/1 Arial;letter-spacing:-.04em}
+.bpStage .castClock em:after{font-size:24px;margin-left:10px}
+.bpStage .castClock:after,.bpStage .castClock:before{height:6px}
+.bpStage:is([data-turn="survivor"]:not(:has(.castClock:not([hidden]))),:has(.castClock[data-side="survivor"]:not([hidden]))) .bpTeam:first-child,
+.bpStage:is([data-turn="hunter"]:not(:has(.castClock:not([hidden]))),:has(.castClock[data-side="hunter"]:not([hidden]))) .bpTeam:last-child{box-shadow:inset 0 -6px var(--tint)}
+.bpStage:has(.castClock[data-side="survivor"]:not([hidden])) .bpTeam:first-child small:first-child:after,
+.bpStage:has(.castClock[data-side="hunter"]:not([hidden])) .bpTeam:last-child small:first-child:after{content:"　◆ 選択中";font:700 17px "Yu Gothic UI"}
+.bpEvent{position:absolute;inset:auto 0 0;height:40px;display:flex;justify-content:center;align-items:center;gap:34px;color:#dac7ac;background:#060a13;font-size:18px;letter-spacing:.08em;z-index:6}
+.motionOn .bpStage .onPlayer.hot em{animation:bpGlow 1.8s infinite alternate}
+#fxMix{position:relative;font-size:14px;color:#f9d99f;z-index:9}
+#fxMix summary{white-space:nowrap;cursor:pointer;font-weight:700}
+#fxMix>div{position:absolute;top:calc(100% + 12px);right:0;width:320px;padding:18px;background:#151923;color:white;display:grid;gap:14px;border:1px solid #937347;box-shadow:0 12px 28px #0009}
+#fxMix label{display:flex;align-items:center;gap:10px;cursor:pointer}
+#fxMix input{width:auto;accent-color:#ebba73}
+#fxMix input[type=range]{flex:1;min-width:0;padding:0}
+#fxMix small{color:#d1c4ad}
+@media(max-width:900px){#fxMix>div{position:fixed;top:96px;right:10px}}
+@keyframes bpGlow{to{filter:drop-shadow(0 0 14px #ffb751);transform:translateY(-6px)}}

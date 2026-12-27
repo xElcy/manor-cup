@@ -8,7 +8,9 @@ const CastClock=(()=>{
   ["担当キャラ決定",30],["サバイバー天賦",60],["ハンター PICK",20],["ハンター天賦",40],
   ["サバイバー エリア選択",30],["ハンター エリア選択",20],["ゲーム開始待機",60]
  ];
- function identify(res,last){
+ const actor=i=>[0,2,4,8,9,11].includes(i)?"hunter":i===12?"":"survivor";
+ function identify(res,current){
+  const last=current?.index;
   const {seconds,side,waiting}=res.clock||{};
   if(res.kind==="area"){
    if(res.grid?.cells.includes("hunter")||seconds>30)return 12;
@@ -16,13 +18,21 @@ const CastClock=(()=>{
    return 10;
   }
   const s=res.picks.slice(0,4).filter(Boolean).length,b=res.bans[0].filter(Boolean).length;
-  if(res.phase==="天賦確定")return 9;
-  if(res.phase==="ハンター天賦")return 9;
-  if(s===4&&side==="hunter")return last===9||seconds>20?9:8;
-  if(res.phase==="サバイバー天賦")return 7;
+  // Read whose clock is running even when a character is obscured or the
+  // stable portrait/phase vote still reflects the previous frame.
+  if(side==="survivor"&&seconds>40&&(res.assigning||res.phase==="サバイバー天賦"))return 7;
+  if(side==="hunter"&&(s===4||last>=7&&s>=3)){
+   return seconds>20||res.phase==="ハンター天賦"||last===9&&res.picks[4]?9:8;
+  }
+  if(!side&&res.phase==="天賦確定")return 9;
+  if(side!=="survivor"&&res.phase==="ハンター天賦")return 9;
+  if(side!=="hunter"&&res.phase==="サバイバー天賦")return 7;
+  if(side&&current?.waiting&&last<9&&actor(last+1)===side&&seconds<=steps[last+1][1]){
+   if(last>=5||s<4&&b<=(last<2?2:last<4?3:4))return last+1;
+  }
   if(res.picks[4]||res.phase==="ハンター PICK")return 8;
   if(waiting&&last===7&&s===4)return 7;
-  if(s===4&&side==="survivor"&&(seconds>30||last>=7))return 7;
+  if(s===4&&side==="survivor"&&res.assigning&&(seconds>30||last===7))return 7;
   if(res.phase==="サバイバー確定"||s===4&&res.assigning)return 6;
   if(waiting){
    // Between steps the game shows the completed group, not the next one.
@@ -32,7 +42,7 @@ const CastClock=(()=>{
    if(b>=3)return 2;
    return s>=2?1:0;
   }
-  if(res.phase==="ハンター BAN")return null;
+  if(!side&&res.phase==="ハンター BAN")return null;
   if(side==="hunter"||!side&&res.phase==="サバイバー BAN")return s>=3?4:s>=2?2:0;
   return b>=4?5:b>=3?3:1;
  }
@@ -60,9 +70,9 @@ const CastClock=(()=>{
     source:manual?"手動":seen!=null&&now-seen<=1800?"映像":"推定"};
   }
   function observe(res,now=performance.now(),live=true){
-   const step=identify(res,current?.index);
+   const step=identify(res,live?current:null);
    if(step==null){reset();return;}
-   const waiting=step<10&&(!!res.clock?.waiting||res.phase==="天賦確定");
+   const waiting=step<10&&(!!res.clock?.waiting||res.phase==="天賦確定"&&!res.clock?.side);
    let seconds=res.clock?.seconds;
    if(waiting||seconds>steps[step][1])seconds=undefined;
    if(live&&current){
@@ -71,7 +81,8 @@ const CastClock=(()=>{
     if(step<current.index||step===current.index&&current.waiting&&!waiting){
      // A false wait or a single misread of the area header must not lock
      // out the real clock. Require two matching reads of that same turn.
-     const sameTurn=step===current.index||step>=10&&now<current.verifyAreaUntil;
+     const draftClock=current.index<10&&res.clock?.side===actor(step);
+     const sameTurn=step===current.index||draftClock||step>=10&&now<current.verifyAreaUntil;
      if(!sameTurn||current.manual||seconds==null){recovery=null;return;}
      if(!recovery||recovery.step!==step||now-recovery.time>1200||Math.abs(recovery.n-seconds)>1){
       recovery={step,n:seconds,time:now};return;
@@ -83,16 +94,21 @@ const CastClock=(()=>{
    if(!current||step!==current.index||waiting!==current.waiting){
     start(step,waiting,seconds,now);return;
    }
-   if(seconds==null||live&&current.number===seconds&&!current.manual){pending=null;return;}
+   if(seconds==null)return;
+   if(live&&current.number===seconds&&!current.manual){pending=null;return;}
    const drift=seconds-snapshot(now).seconds;
-   if(live&&current.seen!=null&&Math.abs(drift)>1){
+   if(live&&!current.manual&&Math.abs(drift)>1){
     if(!pending||now-pending.time>1200||Math.abs(pending.n-seconds)>1){
      pending={n:seconds,time:now};return;
     }
    }
    pending=null;
    // Multiple reads of a single displayed second must not restart it.
-   current.end=now+seconds*1000;
+   const target=now+seconds*1000;
+   // A reading spans a full second. Keep the deadline inside that
+   // interval without extending every tick by the scan latency.
+   current.end=live&&current.seen!=null&&!current.manual&&Math.abs(drift)<=1&&seconds>0?
+    Math.max(target-999,Math.min(target,current.end)):target;
    current.manual=false;current.number=seconds;current.seen=now;
   }
   return {observe,snapshot,reset,set:(step,wait,seconds,now=performance.now())=>start(step,wait,seconds,now,"manual")};
@@ -109,6 +125,7 @@ const CastClock=(()=>{
   const key=[label,seconds,waiting,source].join("/");
   if(el.dataset.value!==key){
    el.dataset.value=key;
+   el.dataset.side=waiting?"":actor(value.index);
    el.dataset.urgent=String(!waiting&&seconds<=5);
    el.querySelector("b").textContent=label;
    el.querySelector("span").textContent=(waiting?"待機　":"残り　")+source;

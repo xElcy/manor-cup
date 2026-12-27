@@ -527,7 +527,7 @@ function buildClockFonts(){
  }
  return {nums,wait:wait.filter(Boolean)};
 }
-function clockAt(im,cx,cy,z,area){
+function clockAt(im,cx,cy,z,area,pass=0){
  const x0=Math.max(0,Math.round(cx-(area?190:55)*z)),x1=Math.min(im.width,Math.round(cx+(area?186:56)*z));
  const y0=Math.max(0,Math.round(cy-21*z)),y1=Math.min(im.height,Math.round(cy+21*z));
  const width=x1-x0,height=y1-y0;
@@ -535,7 +535,9 @@ function clockAt(im,cx,cy,z,area){
  const d=im.data,bin={width,height,data:new Uint8Array(width*height*4)};
  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
   const p=(y*im.width+x)*4,r=d[p],g=d[p+1],b=d[p+2];
-  if((r>132&&r>g*1.58&&r>b*1.45)||(area?Math.min(r,g,b)>158:g>129&&b>130&&r<g*.74)){
+  const red=r>132&&r>g*1.58&&r>b*1.45;
+  const cyan=pass===1?g>112&&b>118&&r<g*.85:pass===2?g>157&&b>155&&r<g*.68:g>129&&b>130&&r<g*.74;
+  if(red||(area?Math.min(r,g,b)>158:pass===3?Math.min(r,g,b)>158:cyan)){
    const i=((y-y0)*width+x-x0)*4;
    bin.data[i]=bin.data[i+1]=bin.data[i+2]=255;
   }
@@ -555,7 +557,7 @@ function clockAt(im,cx,cy,z,area){
  });
  const chars=spans.map(o=>{
   const h=o.b-o.y,w=o.r-o.x;
-  if(h<14*z||h>29*z||w>18.8*z||w<3*z)return "";
+  if(h<13*z||h>29*z||w>18.8*z||w<3*z)return "";
   return nearest(mask(bin,o,10,14),clockFonts.nums,.66);
  });
  for(let i=0;i<chars.length;i++){
@@ -567,11 +569,12 @@ function clockAt(im,cx,cy,z,area){
   if(chars[i+1]&&spans[i+1].x-spans[i].r<8*z)value+=chars[++i];
   else if(!area&&nearby(i+1)&&spans[i+1].x-spans[i].r<7*z)continue;
   const end=spans[i].r+x0;
-  if(area){
+  if(area||pass===3){
    // Discard other narrow strokes in the sentence and player overlays.
    const after=spans.slice(i+1);
    if(!after.length||after[0].x-spans[i].r>9*z||after.at(-1).r-spans[i].r>38*z)continue;
-  }else if(Math.abs(end-cx)>32*z)continue;
+  }
+  if(!area&&Math.abs(end-cx)>32*z)continue;
   if(+value<=60)return +value;
  }
 }
@@ -580,12 +583,44 @@ function draftClock(im,fr,b){
  const {x,y,s}=b.picks[0],small=(y-fr.t)/s>4.38;
  const z=s/(small?139:158),cy=y-(small?386:337)*z;
  const left=x+(small?320:340)*z,right=b.picks[4].x+(small?42:54)*z;
+ const readings=[];
  let waiting=false;
- for(const [side,mid] of [["survivor",left],["hunter",right]]){
-  const seconds=clockAt(im,mid+34*z,cy,z,false);
-  if(seconds!=null)return {side,seconds};
-  const sig=word(im,mid,cy,398*z,34*z);
-  if(sig&&clockFonts.wait.some(t=>Math.abs(sig.ratio-t.ratio)<3&&dot(sig.v,t.v)>.51))waiting=true;
+ for(const [side,anchor] of [["survivor",left],["hunter",right]]){
+  const sig=word(im,anchor,cy,398*z,34*z);
+  // Rounding a 70px portrait edge can shift the projected baseline by
+  // several pixels on downscaled feeds. Match the complete waiting line.
+  const matchesWait=s=>s&&clockFonts.wait.some(t=>Math.abs(s.ratio-t.ratio)<3&&dot(s.v,t.v)>.51);
+  if(matchesWait(sig)||((!sig||sig.ratio>10)&&[-7,7].some(dy=>matchesWait(word(im,anchor,cy+dy*z,398*z,34*z))))){
+   waiting=true;continue;
+  }
+  // Both sides have a "waiting" sentence. Only a compact timer line has
+  // bright ink directly before and after the coloured digits.
+  let mid=anchor;
+  if(sig?.ratio<8){
+   const spans=ink(im,anchor,cy,267*z,34*z,124).filter(o=>o.b-o.y>10*z);
+   if(spans.length>=3){
+    const width=(spans.at(-1).r-spans[0].x)/z,center=(spans.at(-1).r+spans[0].x)/2;
+    if(width>=88&&width<=168&&Math.abs(center-mid)<48*z)mid=center;
+   }
+  }
+  const lit=(offset,w)=>ink(im,mid+offset*z,cy,w*z,34*z,124).some(o=>o.b-o.y>11*z);
+  const framed=lit(-35,51)&&lit(61,31);
+  const votes=new Map();
+  for(let pass=0;pass<3;pass++){
+   const n=clockAt(im,mid+34*z,cy,z,false,pass);
+   if(n!=null)votes.set(n,(votes.get(n)||0)+1);
+  }
+  if(!votes.size&&framed&&sig?.ratio<8){
+   const n=clockAt(im,mid+34*z,cy,z,false,3);
+   if(n!=null)votes.set(n,1);
+  }
+  const [[seconds,count]=[],runner]=[...votes].sort((a,b)=>b[1]-a[1]);
+  if(count&&count!==runner?.[1]&&(framed||count>=2))readings.push({side,seconds,weight:count+(framed?4:0)});
+ }
+ readings.sort((a,b)=>b.weight-a.weight);
+ if(readings.length&&readings[0].weight!==readings[1]?.weight){
+  const {side,seconds,weight}=readings[0];
+  if(!waiting||weight>4)return {side,seconds};
  }
  if(waiting)return {waiting:true};
 }

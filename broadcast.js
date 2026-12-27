@@ -2,7 +2,7 @@
 const Broadcast=(()=>{
  const mode=document.documentElement.dataset.cast;
  const active=!!mode,overlay=mode==="overlay";
- let stream,stage,video,board,observer,effects;
+ let stream,stage,video,board,observer,effects,mix;
  const cut=(v,n)=>Array.from(String(v||"")).slice(0,n).join("");
  const line=(v,n)=>esc(Array.from(String(v||"")).length>n?cut(v,n-1)+"…":v);
  const smaller=(v,n)=>Array.from(String(v||"")).length>n?" small":"";
@@ -95,7 +95,7 @@ const Broadcast=(()=>{
   </div>`;
  }
  // Scene selection is local to the person sharing this window.
- const layouts=["自動","試合","BAN・PICK","編成紹介","試合結果","外枠","待機・次戦予告","マップ選択"];
+ const layouts=["自動","試合","BAN・PICK","編成紹介","試合結果","外枠","待機・次戦予告","マップ選択","映像付きBAN・PICK"];
  let scene=0,latest,scoreKey,showResult=false,resultTimer;
  function memberList(data,team){
   const roster=Lineup.names(data,team);
@@ -206,6 +206,29 @@ const Broadcast=(()=>{
      return `<div><small>S${set}</small>${hunter?`<b class="${smaller(chars[4],5)}">${line(chars[4]||"―",9)}</b>`:""}${cards}</div>`;
     }).join("")}</div>`;
   }
+  if(scene!==8){
+   const team=(t,role)=>`<div class="bpTeam club${t}">
+    <div><small>${role}</small><b class="${smaller(m?.teams[t],10)}">${names(sv==null?null:t)}</b></div>
+    <span>${wins[t]} 勝</span><strong>${f.total[t]}</strong><small>PT</small></div>`;
+   const actor=n?.actor===side?"survivor":n?.actor===hu?"hunter":"";
+   const slots=(team,role,count,values)=>`<div class="bpBans club${team}">${banRow(values,role,count,n?.role===role&&n.action==="BAN",true)}</div>`;
+   return `<div class="bpStage" data-turn="${actor}">
+    <div class="bpWorld">${picture(map)}</div>
+    <div class="bpLight club${side}"></div><div class="bpLight right club${hu}"></div>
+    <div class="bpHeader">${team(side,"SURVIVOR")}
+     <div class="bpMap"><small>${match}</small><b>${line(map||"マップ未定",12)}</b></div>
+     ${team(hu,"HUNTER")}</div>
+    <div class="bpHistory club${side}">${prior("survivor",side)}</div>
+    <div class="bpHistory right club${hu}">${prior("hunter",hu)}</div>
+    <div class="onStrip">${group}${hunter}</div>
+    <div class="bpFooter">
+     ${slots(side,"hunter",round.hunter,bans[1])}
+     <div class="onDesk"><strong>${line(phase,17)}</strong><small>${line(last||data.title,21)}</small>${CastClock.html}</div>
+     ${slots(hu,"survivor",round.survivor,bans[0])}
+    </div>
+    <div class="bpEvent"><span>${line(data.title,25)}</span>${maps.length?`<span>MAP BAN　${line(maps.join(" / "),48)}</span>`:""}</div>
+   </div>`;
+  }
   return `<div class="draftRail railLeft club${side}">
    ${prior("survivor",side)}
    ${banRow(bans[1],"hunter",round.hunter,n?.role==="hunter"&&n.action==="BAN",true)}
@@ -240,7 +263,7 @@ const Broadcast=(()=>{
   const base=frameData(latest);
   const f=overlay?base:Analysis.decorate(base,[latest.matches.length,base.i,base.k,base.m?.date].join("/"));
   const automatic=overlay?5:autoScene(latest,f);
-  const choice=scene===7?8:scene||automatic;
+  const choice=scene===8?2:scene===7?8:scene||automatic;
   const outgoing=!scene&&choice===1&&stage.dataset.scene==="3"?board.querySelector(".onLineup"):null;
   const changed=stage.dataset.scene!==String(choice);
   if(changed){
@@ -270,6 +293,7 @@ const Broadcast=(()=>{
  };
  let sound,levelTimer,meterContext;
  function clearSound(){
+  mix?.stop(true);
   clearInterval(levelTimer);
   meterContext?.close().catch(()=>{});meterContext=null;
   if(sound){
@@ -380,13 +404,19 @@ const Broadcast=(()=>{
   const host=document.createElement("div");
   host.id="production";
   host.innerHTML=`${overlay?"":`<div class="castTools">
-   <b>配信画面</b><select id="castScene" aria-label="配信レイアウト" title="全画面でも数字キー 1〜8 で切り替え">${layouts.map((name,j)=>`<option value="${j}">${j+1}　${name}</option>`).join("")}</select><button id="castStart" class="gold">画面を選ぶ</button><button id="castStop" class="outline" disabled>映像を停止</button>
+   <b>配信画面</b><select id="castScene" aria-label="配信レイアウト" title="全画面でも数字キー 1〜9 で切り替え">${layouts.map((name,j)=>`<option value="${j}">${j+1}　${name}</option>`).join("")}</select><button id="castStart" class="gold">画面を選ぶ</button><button id="castStop" class="outline" disabled>映像を停止</button>
    <button id="castAudio" class="outline" disabled>音声なし</button>
    <meter id="castLevel" min="0" max="1" value="0" style="width:58px" aria-label="ゲーム音量" title="ゲーム音量" hidden></meter>
    <button id="changeAudio" class="text" hidden>音源変更</button>
    <button id="scanOpen" class="outline">${admin?"映像解析・同期":"映像解析"}</button>
    <button id="statsOpen" class="outline">試合後分析</button>
    <button id="castMotion" class="outline" title="演出の切り替え（E）">演出 ON</button>
+   <details id="fxMix"><summary>効果音</summary><div>
+    <label><input type="checkbox"> 演出に効果音を付ける</label>
+    <label>音量 <input aria-label="効果音の音量" type="range" min="0" max="100"><output></output></label>
+    <label><input type="checkbox"> 効果音の間は共有音声を少し下げる</label>
+    <small>「演出確認」で試せます。配信にも音が流れます。</small>
+   </div></details>
    <button id="castPreview" class="text" title="配信にも映ります。BAN → サバイバーPICK → ハンターPICK → 試合開始 の順に確認">演出確認</button>
    <button id="castFull" class="outline">全画面</button><span id="castInfo" role="status">第五人格の観戦ウィンドウを選択 → 全画面 → Discordでこのウィンドウを共有</span>
    <button id="castOBS" class="text">OBS用URLをコピー</button></div>`}
@@ -399,13 +429,14 @@ const Broadcast=(()=>{
   document.body.append(host);
   stage=$("#castStage");board=$("#castBoard");
   observer=new ResizeObserver(fit);observer.observe($("#castHost"));fit();
-  effects=CastEffects.mount(stage,board,art,line,f=>draftScene(latest,f,true));
+  if(!overlay)mix=CastAudio.mount(()=>sound);
+  effects=CastEffects.mount(stage,board,art,line,f=>draftScene(latest,f,true),mix);
   if(overlay)return;
   CastClock.mount(stage);
   $("#castScene").onchange=e=>{scene=Number(e.target.value);draw();e.target.blur();};
   document.addEventListener("keydown",e=>{
    if(document.querySelector("dialog[open]")||e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target.tagName==="SELECT"||!stage.isConnected)return;
-   if(/^[1-8]$/.test(e.key)){scene=Number(e.key)-1;draw();}
+   if(/^[1-9]$/.test(e.key)){scene=Number(e.key)-1;draw();}
    if(e.key.toLowerCase()==="f")full();
    if(e.key.toLowerCase()==="e")$("#castMotion").click();
   });
@@ -419,7 +450,7 @@ const Broadcast=(()=>{
   $("#castAudio").onclick=e=>{
    if(!sound)return selectSound();
    if(sound.paused)return playSound();
-   sound.pause();e.currentTarget.textContent="音声をオン";report("配信画面の音声はオフです。");
+   sound.pause();e.currentTarget.textContent="音声をオン";report("共有音声はオフです。演出の音は「効果音」で変更できます。");
   };
   $("#castOBS").onclick=async()=>{
    const url=Room.castLink("overlay");
@@ -432,7 +463,7 @@ const Broadcast=(()=>{
   if(!overlay)$("#content").textContent="大会に接続中です…";
  }
  function invalid(){
-  stop();effects?.destroy();observer?.disconnect();$("#production")?.remove();
+  stop();effects?.destroy();mix?.destroy();observer?.disconnect();$("#production")?.remove();
   $("#content").textContent="配信リンクが無効です。観戦画面の「配信」から開き直してください。";
  }
  function render(data){

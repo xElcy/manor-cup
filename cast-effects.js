@@ -96,7 +96,7 @@ const CastEffects=(()=>{
   <path stroke="#ffbea4" opacity=".65" d="M24 134 110 98 101 26 160 65 209 92 219 26M44 43 84 153 160 279 231 162 276 43M296 134 209 92 160 65 110 98 84 153 160 216 231 162 209 92"/>
   <path stroke="#fff3da" stroke-width="5" d="M4 133H92L112 113 133 162 161 69 180 195 206 133H316"/>
  </svg>`;
- function mount(stage,board,art,line,lineup){
+ function mount(stage,board,art,line,lineup,mix){
   const motion=matchMedia("(prefers-reduced-motion: reduce)");
   const toggle=$("#castMotion"),preview=$("#castPreview");
   const layer=document.createElement("div");
@@ -109,6 +109,7 @@ const CastEffects=(()=>{
   const pending=[];
   let playing=[],revealedHunter="",stopBreak;
   function stopReveal(){
+   mix?.stop();
    if(playing[0]?.key&&isHunter(playing[0])&&exit?.currentTime>=840)revealedHunter=playing[0].name;
    exit?.cancel();exit=null;playing=[];show.replaceChildren();
   }
@@ -138,7 +139,10 @@ const CastEffects=(()=>{
   };
   function transition(next,pane){
    if(next===1){
-    if(pane)stopBreak=CastBreak.play(board,cut,pane);
+    if(pane){
+     stopBreak=CastBreak.play(board,cut,pane);
+     if(stopBreak)mix?.play("glass");
+    }
     for(const el of board.querySelectorAll(".onScore,.onTitle,.onRound,.liveNames")){
      const dx=el.classList.contains("onScore")?(el.offsetLeft<900?-100:100):0;
      screenAnimations.push(el.animate([{opacity:0,transform:"translate("+dx+"px,"+(dx?0:38)+"px)"},{opacity:1,transform:"none"}],
@@ -183,6 +187,7 @@ const CastEffects=(()=>{
   function play(items,test=false){
    stopReveal();
    playing=items;
+   mix?.play(isHunter(items[0])?"hunter":items[0].kind==="BAN"?"ban":"pick");
    show.innerHTML=items.map(x=>card(x,test)).join("");
    for(const img of show.querySelectorAll("img[data-icon]")){
     const ready=()=>{if(img.naturalWidth&&img.dataset.icon)img.classList.add("loaded");};
@@ -208,6 +213,7 @@ const CastEffects=(()=>{
     const temp=document.createElement("template");
     temp.innerHTML=lineup(frame);
     stopBreak=CastBreak.play(board,cut,temp.content.firstElementChild,true);
+    if(stopBreak)mix?.play("glass",530);
     preview.blur();return;
    }
    const existing=prior?.items.find(x=>x.kind===kind&&x.role===role);
@@ -230,6 +236,7 @@ const CastEffects=(()=>{
    const hunter=f.players[4]?.char;
    if(auto&&next===3&&from===7&&hunter&&hunter!==revealedHunter){
     revealedHunter=hunter;
+    mix?.play("late");
     show.innerHTML=`<div class="fxLate"><div class="fxPulse">${heart}</div>${glass()}</div>`;
     exit=show.animate([{opacity:1},{opacity:1,offset:.8},{opacity:0}],{duration:2080});
     exit.onfinish=e=>{if(e.target===exit)stopReveal();};

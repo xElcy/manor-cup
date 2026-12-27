@@ -114,14 +114,40 @@ const CastClock=(()=>{
   return {observe,snapshot,reset,set:(step,wait,seconds,now=performance.now())=>start(step,wait,seconds,now,"manual")};
  }
  const clock=create();
- let enabled=true;
+ let enabled=true,tick;
+ // One compositor animation per deadline. The OCR scan and the integer
+ // readout can stall on the main thread without stepping the bar.
+ function progress(el,v,now){
+  const bar=el.querySelector(".clockFill"),old=bar.run;
+  const span=v.cap*1000,left=v.fraction*span,end=now+left;
+  const key=v.index+"/"+v.waiting;
+  const same=old?.key===key;
+  if(same&&Math.abs(end-old.end)<65)return;
+  const scale=n=>"scaleX("+Math.max(0,Math.min(n,1))+")";
+  const from=same?Number(new DOMMatrixReadOnly(getComputedStyle(bar).transform).a):v.fraction;
+  old?.motion.cancel();
+  bar.style.transform=scale(0);
+  if(!left){bar.run=null;return;}
+  const frames=[{transform:scale(from)}];
+  if(same&&left>450){
+   // Blend large corrections briefly. Small delays are spread over the
+   // next seconds so the bar never stutters or backs up on each OCR read.
+   const blend=Math.abs(end-old.end)>1250?350:Math.max(1000,end-old.end+300);
+   if(left>blend)frames.push({transform:scale((left-blend)/span),offset:blend/left});
+  }
+  frames.push({transform:scale(0)});
+  bar.run={key,end,motion:bar.animate(frames,{duration:left,easing:"linear"})};
+ }
  function paint(){
   const el=document.querySelector("#castBoard .castClock");
   if(!el)return;
-  const value=clock.snapshot(performance.now());
+  const now=performance.now(),value=clock.snapshot(now);
   el.hidden=!value||!enabled||((value.index>=10)!==!!el.closest(".spawn"));
-  if(el.hidden)return;
-  const {label,seconds,waiting,fraction,source}=value;
+  if(el.hidden){
+   const bar=el.querySelector(".clockFill");
+   bar.run?.motion.cancel();bar.run=null;return;
+  }
+  const {label,seconds,waiting,source}=value;
   const key=[label,seconds,waiting,source].join("/");
   if(el.dataset.value!==key){
    el.dataset.value=key;
@@ -131,9 +157,10 @@ const CastClock=(()=>{
    el.querySelector("span").textContent=(waiting?"待機　":"残り　")+source;
    el.querySelector("em").textContent=String(seconds).padStart(2,"0");
   }
-  el.style.setProperty("--left",fraction);
+  progress(el,value,now);tick?.(value);
  }
- function mount(stage){
+ function mount(stage,onTick){
+  tick=onTick;
   try{enabled=localStorage.getItem("manorCast.clock")!=="off";}catch{}
   const timer=setInterval(()=>{if(!stage.isConnected){clearInterval(timer);return;}paint();},100);
  }
@@ -168,6 +195,6 @@ const CastClock=(()=>{
   auto.onclick=()=>{clock.reset();paint();};
  }
  return {create,steps,observe:clock.observe,reset:clock.reset,paint,mount,controls,
-  html:'<div class="castClock" hidden><div><span></span><b></b></div><em></em></div>'};
+  html:'<div class="castClock" hidden><div><span></span><b></b></div><em></em><i class="clockFill" aria-hidden="true"></i></div>'};
 })();
 if(typeof module!=="undefined")module.exports=CastClock;

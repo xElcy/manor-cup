@@ -2,7 +2,7 @@
 // Only the measured map and its current markers are sampled. Never persist a
 // capture, transmit coordinates, or infer a marker from the order of picks.
 const Spawn=(()=>{
- function paint(board,f,art,line){
+ function paint(board,f,art,line,mix){
   const {canvas,x,y,w,h,cols,rows,cells,checks,names}=f.spawn;
   const sv=f.sv??1,hu=1-sv;
   const signature=[cols,rows,f.i,f.k].join("/");
@@ -55,6 +55,7 @@ const Spawn=(()=>{
      mark.style.setProperty("--delay",delay+"ms");
      mark.innerHTML='<canvas width="148" height="148"></canvas><i></i><span class="spCompass"></span><span class="spSparks"></span>';
      tile.append(mark);
+     if(state==="locked"||state==="hunter")mix?.place(state,i,delay);
      delay+=70;
     }
    }

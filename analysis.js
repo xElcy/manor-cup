@@ -7,6 +7,9 @@ const Analysis=(()=>{
  let sharing=false,areaHunter="",gameVotes=0,loadingVotes=0,lobbyVotes=0,armed=false,freeze=false;
  let outcome="",votes=0,heldResult=false,notice="",snapshot="",writePending=false;
  let spawn,recorded,expected,owned=[],removed={};
+ // Glass also belongs to the opening load. Only an observed in-game HUD
+ // can arm a return to the lobby. Keep the latch across a half update.
+ let sawGame=false,returning=false,playedHalf;
  const studio=()=>admin&&Broadcast.active;
  function status(text){
   notice=text;
@@ -130,7 +133,9 @@ const Analysis=(()=>{
  }
  function decorate(f,id){
   if(context!==id){
-   if(context?.split("/")[0]!==id.split("/")[0]){groups=[[],[]];group=0;heldResult=false;}
+   if(context?.split("/")[0]!==id.split("/")[0]){
+    groups=[[],[]];group=0;heldResult=false;sawGame=returning=false;
+   }
    reset();context=id;frame=f;recorded=null;owned=[];
    if(screen?.open&&$("#localPrior"))priorControls();
   }
@@ -156,6 +161,14 @@ const Analysis=(()=>{
   frame=f;
   if($("#resumeScan"))$("#resumeScan").hidden=!freeze;
   if(freeze)return f;
+  if(returning){
+   const awaitingScore=!!f.m&&!f.rows[playedHalf.i]?.halves[playedHalf.k];
+   const nextHalf=f.i>playedHalf.i||f.i===playedHalf.i&&f.k>playedHalf.k;
+   const nextDraft=!awaitingScore&&nextHalf&&!f.done&&!f.judge&&f.m?.bp&&Draft.read(f.m,f.i);
+   if(!nextDraft||nextDraft.log.length<=nextDraft.start)return {...f,returning:true,awaitingScore};
+   // A new administrator pick can precede the next captured game frame.
+   returning=heldResult=false;scene=0;
+  }
   if(scene===8)return {...f,lobby:true};
   if(heldResult&&armed&&!f.done&&!f.judge)return {...f,scene:6,awaitingScore:true};
   const localPrior=f.m?.bp?[]:groups[group];
@@ -246,6 +259,14 @@ const Analysis=(()=>{
     spawn={...spawn,...grid,canvas};misses=0;draw();return true;
    }
   }
+  const liveCue=live&&!freeze&&(sawGame||returning)?Vision.scene(pixels):null;
+  if(liveCue==="loading")return returnToLobby();
+  // Skip portrait OCR on an established match HUD, but keep scanning
+  // for a new draft or a score summary as soon as that HUD disappears.
+  if(liveCue==="game"&&scene===1&&sawGame&&!heldResult){
+   if(sharing)publish();
+   return true;
+  }
   // Look for the game's own fracture before running expensive draft OCR.
   // Objective colours alone are also present on some green spawn maps.
   if(live&&scene===3&&!freeze){
@@ -278,9 +299,13 @@ const Analysis=(()=>{
    res=stable;
   }
   // The custom room is a display cue only. Never publish its portraits or map.
+  if(returning&&!res&&liveCue!=="game"&&liveCue!=="glass"){
+   gameVotes=0;return true;
+  }
   if(res?.kind==="lobby"){
    misses=gameVotes=loadingVotes=votes=0;
    if(++lobbyVotes>=(live?2:1)&&scene!==8){
+    sawGame=false;
     track=Vision.tracker();previous="";armed=false;
     message="対戦ロビー　キャラ選択開始待ち";
     switchTo(8,"対戦待ち");
@@ -293,10 +318,15 @@ const Analysis=(()=>{
    misses++;
    if(finishFrame(pixels,canvas,live,wide)){loadingVotes=gameVotes=0;return true;}
    if(scene===8&&misses>=2)switchTo(0,"");
-   const cue=Vision.scene(pixels)||(wide&&Vision.scene(wide.pixels));
+   const cue=(liveCue??Vision.scene(pixels))||(wide&&Vision.scene(wide.pixels));
+   if(live&&cue==="loading"&&sawGame)return returnToLobby();
    gameVotes=cue==="game"?gameVotes+1:0;
    loadingVotes=cue==="loading"?loadingVotes+1:0;
-   if(cue==="glass"||gameVotes>=(live?2:1)){
+   if(cue==="glass"||gameVotes>=(live&&scene!==1?2:1)){
+    returning=false;
+    if(live&&cue==="game"&&!sawGame){
+     sawGame=true;playedHalf={i:frame.i,k:frame.k};
+    }
     armed=true;heldResult=false;
     switchTo(1,"試合中");
    }else if((scene===7&&misses>=(live&&loadingVotes<2?8:1))||([0,2,8].includes(scene)&&!heldResult&&loadingVotes>=(live?2:1))){
@@ -323,6 +353,7 @@ const Analysis=(()=>{
    if(!res){message="候補を照合中…";return false;}
   }
   if(res.kind==="draft"&&(areaPicks.length||scene===1||heldResult))reset();
+  sawGame=returning=false;
   CastClock.observe(res,observed,live);
   armed=true;heldResult=false;
   const key=JSON.stringify([res.kind,res.ready,res.hunter,res.locks,res.named,res.picks,res.bans,res.map,res.phase,res.conflicts,res.icons?.map(o=>[o.name,o.talents?.map(m=>m.key)])]);
@@ -357,6 +388,14 @@ const Analysis=(()=>{
   if(live)publish();
   return true;
  }
+ function returnToLobby(){
+  if(sawGame){
+   // A loading screen changes only the broadcast. It supplies no score.
+   sawGame=false;returning=true;heldResult=true;reset();
+   message="試合終了　成績表示 → 次戦待機";draw();
+  }
+  return true;
+ }
  function refresh(){
   if(!screen?.open)return;
   if(screen.querySelector("#readStatus")){
@@ -373,10 +412,10 @@ const Analysis=(()=>{
   $("#scanOpen").title="";
   let tick=0;
   if(flag)timer=setInterval(()=>{
-   // Sample at full cadence only around spawn selection and the opening
-   // camera move. Keep the long-running match scan at its normal rate.
+   // Use the lightweight HUD check during a match so the return load is
+   // detected promptly without running portrait recognition every time.
    const lateDraft=scene===2&&(draft?.picks[4]||draft?.picks.slice(0,4).filter(Boolean).length===4);
-   const interval=scene===7||scene===3||lateDraft?1:scene===2?2:4;
+   const interval=scene===7||scene===3||lateDraft?1:scene===2||gameVotes===1||sawGame?2:4;
    if(++tick%interval)return;
    if(!video?.isConnected){clearInterval(timer);return;}
    if(!video.videoWidth||video.readyState<2){
@@ -561,7 +600,7 @@ const Analysis=(()=>{
   $("#autoScan").onchange=e=>{enable(e.target.checked);
    if(!auto&&studio()){$("#syncScan").checked=false;status("自動登録はオフです");}
    message=auto?"映像を待っています。":"自動解析を止めました。表示は維持します。";refresh();};
-  $("#clearScan").onclick=()=>{reset();heldResult=false;draw();message="リセットしました。";refresh();};
+  $("#clearScan").onclick=()=>{reset();heldResult=sawGame=returning=false;draw();message="リセットしました。";refresh();};
   sources(src=>inspect(src),(n,m)=>{message=n+" / "+m+" 枚を認識　"+message;refresh();});
   refresh();
  }

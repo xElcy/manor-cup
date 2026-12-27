@@ -96,7 +96,7 @@ const Broadcast=(()=>{
  }
  // Scene selection is local to the person sharing this window.
  const layouts=["自動","試合","BAN・PICK","編成紹介","試合結果","外枠","待機・次戦予告","マップ選択","映像付きBAN・PICK"];
- let scene=0,latest,scoreKey,showResult=false,resultTimer;
+ let scene=0,latest,scoreKey,showResult=false,resultTimer,postGame=false;
  function memberList(data,team){
   const roster=Lineup.names(data,team);
   if(!roster.length)return "";
@@ -129,17 +129,29 @@ const Broadcast=(()=>{
  }
  function waitingCard(data,f){
   const upcoming=f.done||!f.m?data.upNext:f.m.teams;
-  const subtitle=f.awaitingScore?"結果を集計中":f.judge?"判定待ち":f.done||!f.m?"次の対戦":setName(f.m,f.i)+"　"+sides[f.k];
+  const subtitle=f.returning&&f.awaitingScore?"次の対戦待ち":f.awaitingScore?"結果を集計中":f.judge?"判定待ち":f.done||!f.m?"次の対戦":setName(f.m,f.i)+"　"+sides[f.k];
   const team=t=>`<div class="club${t}"><strong style="font-size:${Math.min(78,Math.floor(1240/Math.max(1,Array.from(upcoming[t]).length)))}px">${esc(upcoming[t])}</strong>${memberList(data,upcoming[t])}</div>`;
   return `<div class="castWaiting"><small>${line(data.title,32)}</small>
    <h2>${subtitle}</h2>
    ${f.m?`<div class="waitingPoints">${f.done?"前の対戦　":""}${line(f.m.teams[0],14)}　<b>${f.total[0]} : ${f.total[1]}</b>　${line(f.m.teams[1],14)}　／　セット ${f.wins[0]} - ${f.wins[1]}</div>`:""}
    ${upcoming&&!f.judge&&!f.awaitingScore?`<section>${team(0)}<i>VS</i>${team(1)}</section>`:""}
-   <p>${!f.done&&f.map&&!f.awaitingScore?esc(f.map)+"　／　":""}${f.done&&!upcoming?"次の対戦をお待ちください":f.awaitingScore||f.judge?"しばらくお待ちください":"まもなく開始"}</p></div>`;
+   <p>${!f.done&&f.map&&!f.awaitingScore?esc(f.map)+"　／　":""}${f.done&&!upcoming?"次の対戦をお待ちください":f.awaitingScore?"結果を集計しています":f.judge?"しばらくお待ちください":"まもなく開始"}</p></div>`;
  }
  function autoScene(data,f){
   const count=f.rows.reduce((n,r)=>n+r.halves.filter(Boolean).length,0);
   const key=[data.matches.length,count,f.done,f.judge].join("/");
+  if(f.returning){
+   // The administrator may submit or correct the score during the card.
+   // Consume those updates without restarting the ten-second window.
+   scoreKey=key;
+   if(!postGame){
+    postGame=showResult=true;
+    clearTimeout(resultTimer);
+    resultTimer=setTimeout(()=>{showResult=false;if(stage.isConnected)draw();},10000);
+   }
+   return showResult?4:6;
+  }
+  if(postGame){postGame=showResult=false;clearTimeout(resultTimer);}
   if(key!==scoreKey){
    clearTimeout(resultTimer);
    showResult=count>0&&(f.done||f.judge||scoreKey!=null&&+scoreKey.split("/")[0]===data.matches.length&&+scoreKey.split("/")[1]<count);
@@ -252,7 +264,7 @@ const Broadcast=(()=>{
     <b class="${smaller(m?.teams[t],7)}">${line(m?.teams[t]||"―",16)}</b>
     <span>${wins[t]} セット獲得</span><strong class="${smaller(total[t],3)}">${total[t]}</strong><small>合計ポイント</small></div>`;
   const played=rows.filter(row=>row.status==="終了"||row.status==="進行中");
-  return `<div class="onResults"><div class="onHeading">${done?"試合結果":"途中経過"} <small>${line(data.title,26)}　 /　 MATCH ${pad(data.matches.length)}</small></div>
+  return `<div class="onResults"><div class="onHeading">${done?"試合結果":f.awaitingScore?"試合成績　集計中":f.returning?"試合成績":"途中経過"} <small>${line(data.title,26)}　 /　 MATCH ${pad(data.matches.length)}</small></div>
    ${team(0)}<div class="onList ${played.length>4?"long":""}">
     ${played.map(({halves,pts},j)=>`<div class="onRow">${picture(m.sets[j].map)}
      <b class="${smaller(pts[0],3)}">${pts[0]}</b><div><strong>${setName(m,j)}　${line(m.sets[j].map||"―",11)}</strong>
@@ -272,8 +284,9 @@ const Broadcast=(()=>{
   }
   const html=choice===8?mapBoard(latest,f):choice===7?"":choice===6?waitingCard(latest,f):choice===5?graphics(latest,f):choice===4?results(latest,f):
     choice===1?live(latest,f):draftScene(latest,f,choice===3);
+  mix?.scene(choice);
   if(choice===7&&f.spawn){
-   Spawn.paint(board,f,art,line);
+   Spawn.paint(board,f,art,line,mix);
    board.last=null;
   }else if(html!==board.last){board.innerHTML=html;board.last=html;}
   effects.update(latest,base,f,choice,!scene,outgoing);
@@ -339,6 +352,7 @@ const Broadcast=(()=>{
     meter.value=player.paused?0:Math.max(0,1+Math.log10(power/buf.length+1e-10)/6);
    },100);
   }catch{ /* Playback also works in browsers without a level meter. */ }
+  mix?.attach();
   playSound();
  }
  async function selectSound(){
@@ -415,7 +429,10 @@ const Broadcast=(()=>{
     <label><input type="checkbox"> 演出に効果音を付ける</label>
     <label>音量 <input aria-label="効果音の音量" type="range" min="0" max="100"><output></output></label>
     <label><input type="checkbox"> 効果音の間は共有音声を少し下げる</label>
-    <small>「演出確認」で試せます。配信にも音が流れます。</small>
+    <label>秒針の音 <select id="castTicks"><option value="10">残り10秒</option><option value="60">常時</option><option value="0">なし</option></select></label>
+    <label><input type="checkbox" id="castMusic"> 場面ごとのBGM</label>
+    <label>BGM <input aria-label="BGMの音量" type="range" min="0" max="100"><output></output></label>
+    <small>待機・選択・編成紹介ではBGMが共有音声に替わります。試合開始で共有音声に戻ります。</small>
    </div></details>
    <button id="castPreview" class="text" title="配信にも映ります。BAN → サバイバーPICK → ハンターPICK → 試合開始 の順に確認">演出確認</button>
    <button id="castFull" class="outline">全画面</button><span id="castInfo" role="status">第五人格の観戦ウィンドウを選択 → 全画面 → Discordでこのウィンドウを共有</span>
@@ -432,7 +449,7 @@ const Broadcast=(()=>{
   if(!overlay)mix=CastAudio.mount(()=>sound);
   effects=CastEffects.mount(stage,board,art,line,f=>draftScene(latest,f,true),mix);
   if(overlay)return;
-  CastClock.mount(stage);
+  CastClock.mount(stage,mix?.tick);
   $("#castScene").onchange=e=>{scene=Number(e.target.value);draw();e.target.blur();};
   document.addEventListener("keydown",e=>{
    if(document.querySelector("dialog[open]")||e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target.tagName==="SELECT"||!stage.isConnected)return;

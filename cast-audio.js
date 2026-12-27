@@ -1,5 +1,6 @@
 "use strict";
-// All sounds are short, local Web Audio effects. No loops or remote samples.
+// Local Web Audio mix. Synthesize the opening glass fracture and provide
+// fallback cues when a reveal starts before its sample has decoded.
 const CastAudio=(()=>{
  function render(ctx,out,kind,at){
   const air=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
@@ -67,40 +68,109 @@ const CastAudio=(()=>{
  function mount(player){
   const menu=document.querySelector("#fxMix");
   if(!menu)return;
-  const [on,level,duck]=menu.querySelectorAll("input"),summary=menu.querySelector("summary");
-  let ctx,master,voice,restore,fade,attenuated,initial;
+  const [on,level,duck,music,volume]=menu.querySelectorAll("input");
+  const ticks=menu.querySelector("#castTicks"),summary=menu.querySelector("summary");
+  const [fxReadout,musicReadout]=menu.querySelectorAll("output");
+  const tracks={6:"lobby",8:"map",2:"draft",7:"area",3:"team"};
+  const next={lobby:"map",map:"draft",draft:"area",area:"team"};
+  const clips={},requests=new Map(),placed=new Set();
+  let ctx,master,bed,voice,track,current,desired,fade,restore,attenuated,initial;
+  let lastTick="",lowest=Infinity,quietUntil=0,ducking=false,closed=false;
   try{
-   on.checked=localStorage.getItem("manorCast.sfx")!=="off";
-   duck.checked=localStorage.getItem("manorCast.duck")!=="off";
-   level.value=localStorage.getItem("manorCast.volume")??"32";
+   const get=k=>localStorage.getItem("manorCast."+k);
+   on.checked=get("sfx")!=="off";duck.checked=get("duck")!=="off";
+   level.value=get("volume")??"32";
+   music.checked=get("music")!=="off";volume.value=get("bgm")??"22";
+   ticks.value=get("ticks")??"10";
   }catch{}
   const amount=()=>on.checked?+level.value*.005:0;
+  const musicLevel=()=>music.checked?+volume.value*.01:0;
+  const active=()=>amount()&&ctx?.state==="running"&&document.querySelector("#castStage.motionOn");
+  function load(name,music=false){
+   if(!name||requests.has(name))return;
+   const request=fetch("./audio/"+name+(music?".mp3":".wav"))
+    .then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer();})
+    .then(data=>ctx.decodeAudioData(data))
+    .then(buffer=>{
+     if(closed)return;
+     clips[name]=buffer;
+     if(name===desired)syncMusic();
+    }).catch(()=>{requests.delete(name);});
+   requests.set(name,request);
+  }
   function unlock(){
-   if(!window.AudioContext||!amount())return;
+   if(closed||!window.AudioContext||!amount()&&!musicLevel())return;
    try{
     if(!ctx){
      ctx=new AudioContext();
      master=ctx.createGain();master.gain.value=amount();master.connect(ctx.destination);
+     bed=ctx.createGain();bed.gain.value=musicLevel();bed.connect(ctx.destination);
+     ctx.onstatechange=syncMusic;
+     for(const n of ["ban","pick","hunter","place","land","tick","tock"])load(n);
+     syncMusic();
     }
     if(ctx.state==="suspended")ctx.resume().catch(()=>{});
    }catch{}
   }
-  // Gain changes are confined to the app's own audio element. Never change
-  // a shared track, the user's OS volume or the current mute/playback state.
-  function ramp(to,duration,release){
+  // Only attenuate our own player. Preserve its initial volume across
+  // overlapping sound effects, scene fades and replacement inputs.
+  function release(){
    clearInterval(fade);
-   const p=attenuated,begin=p.volume,start=performance.now();
+   if(attenuated)attenuated.volume=initial;
+   attenuated=null;
+  }
+  function game(duration=260){
+   const p=player();
+   if(attenuated!==p)release();
+   const factor=track ? 0 : ducking&&duck.checked ? .79 : 1;
+   if(!p||factor===1&&!attenuated)return;
+   if(!attenuated){attenuated=p;initial=p.volume;}
+   clearInterval(fade);
+   const begin=p.volume,start=performance.now(),target=initial*factor;
+   if(!duration){p.volume=target;if(factor===1)release();return;}
    fade=setInterval(()=>{
     const k=Math.min(1,(performance.now()-start)/duration);
-    p.volume=begin+(to-begin)*k;
-    if(k===1){clearInterval(fade);if(release)attenuated=null;}
+    p.volume=begin+(target-begin)*k;
+    if(k===1){clearInterval(fade);if(factor===1)release();}
    },16);
   }
-  function restoreAudio(immediate=false){
-   clearTimeout(restore);
-   if(!attenuated)return;
-   if(!immediate){ramp(initial,270,true);return;}
-   clearInterval(fade);attenuated.volume=initial;attenuated=null;
+  function balance(){
+   if(!ctx)return;
+   const lower=ducking&&duck.checked;
+   bed.gain.setTargetAtTime(musicLevel()*(lower ? .48 : 1),ctx.currentTime,lower ? .03 : .09);
+  }
+  function syncMusic(){
+   if(!ctx||closed)return;
+   desired=musicLevel()?tracks[current]:null;
+   if(desired)load(desired,true);
+   const name=ctx.state==="running"&&clips[desired]?desired:null;
+   if((track?.name??null)===name)return;
+   const t=ctx.currentTime,duration=current===1 ? .24 : .52;
+   if(track){
+    track.gain.gain.cancelAndHoldAtTime(t);
+    track.gain.gain.linearRampToValueAtTime(0,t+duration);
+    track.src.stop(t+duration+.01);track=null;
+   }
+   if(name){
+    const src=ctx.createBufferSource(),gain=ctx.createGain();
+    src.buffer=clips[name];src.loop=true;
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(1,t+duration);
+    src.connect(gain).connect(bed);src.start();
+    track={src,gain,name};load(next[name],true);
+   }
+   menu.dataset.track=name||"";
+   game(duration*1000);
+  }
+  function scene(value){
+   if(current===value)return;
+   current=value;placed.clear();lastTick="";
+   syncMusic();
+  }
+  function sample(name,out,when,gain=1,rate=1){
+   const src=ctx.createBufferSource(),amp=ctx.createGain();
+   src.buffer=clips[name];src.playbackRate.value=rate;amp.gain.value=gain;
+   src.connect(amp).connect(out);src.start(when);
   }
   function stop(immediate=false){
    if(voice){
@@ -108,50 +178,74 @@ const CastAudio=(()=>{
     old.gain.setTargetAtTime(0,ctx.currentTime,.008);
     setTimeout(()=>old.disconnect(),65);
    }
-   restoreAudio(immediate);
+   clearTimeout(restore);
+   const restoreGain=ducking;ducking=false;balance();
+   if(immediate)release();else if(restoreGain)game();
   }
   function play(kind,delay=0){
    stop();
    if(!amount()||!ctx||ctx.state==="closed")return;
    unlock();
-   if(ctx.state!=="running"&&ctx.state!=="suspended")return;
    const bus=voice=ctx.createGain();
    bus.connect(master);
    const run=()=>{
     if(voice!==bus||ctx.state!=="running")return;
-    render(ctx,bus,kind,ctx.currentTime+.012);
-    const p=player();
-    if(!duck.checked||!p||p.paused||p.muted)return;
-    if(attenuated!==p){restoreAudio(true);attenuated=p;initial=p.volume;}
-    ramp(initial*.79,85,false);
-    restore=setTimeout(()=>restoreAudio(),{ban:660,pick:570,hunter:890,late:1230,glass:1000}[kind]);
+    const name=kind==="late"?"hunter":kind,t=ctx.currentTime+.012;
+    if(clips[name])sample(name,bus,t,1,kind==="late" ? .65 : 1);
+    else render(ctx,bus,kind,t);
+    const duration={ban:820,pick:810,hunter:1250,late:1600,glass:1000}[kind];
+    quietUntil=t+duration/1000;
+    ducking=true;balance();
+    if(!track)game(85);
+    restore=setTimeout(()=>{ducking=false;balance();if(!track)game();},duration);
    };
    if(delay)setTimeout(run,delay);
    else if(ctx.state==="running")run();
    else ctx.resume().then(run).catch(()=>{});
   }
+  function tick({index,waiting,seconds}){
+   const key=index+"/"+waiting;
+   if(lastTick!==key){lastTick=key;lowest=Infinity;}
+   if(seconds>=lowest)return;
+   lowest=seconds;
+   if(!seconds||seconds>+ticks.value||!active()||ctx.currentTime<quietUntil)return;
+   const name=seconds%2?"tick":"tock";
+   if(clips[name])sample(name,master,ctx.currentTime,seconds<=3 ? .68 : .46);
+  }
+  function place(state,i,delay){
+   const key=state+"/"+i;
+   if(placed.has(key))return;
+   placed.add(key);
+   const name=state==="hunter"?"land":"place";
+   if(!active()||!clips[name])return;
+   const t=ctx.currentTime+delay/1000;
+   quietUntil=t+.35;
+   sample(name,master,t,name==="land"?1:.8);
+  }
   function refresh(){
    summary.textContent=amount()?"効果音 "+level.value+"%":"効果音 OFF";
-   menu.querySelector("output").textContent=level.value+"%";
+   fxReadout.textContent=level.value+"%";musicReadout.textContent=volume.value+"%";
    if(!amount())stop();
-   if(!duck.checked)restoreAudio();
    if(master)master.gain.setTargetAtTime(amount(),ctx.currentTime,.015);
+   balance();syncMusic();
+   if(ducking&&!track)game();
   }
   refresh();
   menu.oninput=()=>{
    refresh();unlock();
    try{
-    localStorage.setItem("manorCast.sfx",on.checked?"on":"off");
-    localStorage.setItem("manorCast.duck",duck.checked?"on":"off");
-    localStorage.setItem("manorCast.volume",level.value);
+    const save=(k,v)=>localStorage.setItem("manorCast."+k,v);
+    save("sfx",on.checked?"on":"off");save("duck",duck.checked?"on":"off");
+    save("volume",level.value);save("music",music.checked?"on":"off");
+    save("bgm",volume.value);save("ticks",ticks.value);
    }catch{}
   };
   const outside=e=>{if(!menu.contains(e.target))menu.open=false;unlock();};
   document.addEventListener("pointerdown",outside,true);
   document.addEventListener("keydown",unlock,true);
   document.addEventListener("click",unlock,true);
-  return {play,stop,destroy(){
-   stop(true);ctx?.close().catch(()=>{});
+  return {play,stop,tick,place,scene,attach:()=>game(0),destroy(){
+   closed=true;stop(true);ctx?.close().catch(()=>{});
    document.removeEventListener("pointerdown",outside,true);
    document.removeEventListener("keydown",unlock,true);
    document.removeEventListener("click",unlock,true);

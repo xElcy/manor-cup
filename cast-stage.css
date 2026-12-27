@@ -87,7 +87,7 @@
 .bpStage .castClock span{font-size:18px;margin-bottom:8px}
 .bpStage .castClock em{font:900 90px/1 Arial;letter-spacing:-.04em}
 .bpStage .castClock em:after{font-size:24px;margin-left:10px}
-.bpStage .castClock:after,.bpStage .castClock:before{height:6px}
+.bpStage .clockFill,.bpStage .castClock:before{height:6px}
 .bpStage:is([data-turn="survivor"]:not(:has(.castClock:not([hidden]))),:has(.castClock[data-side="survivor"]:not([hidden]))) .bpTeam:first-child,
 .bpStage:is([data-turn="hunter"]:not(:has(.castClock:not([hidden]))),:has(.castClock[data-side="hunter"]:not([hidden]))) .bpTeam:last-child{box-shadow:inset 0 -6px var(--tint)}
 .bpStage:has(.castClock[data-side="survivor"]:not([hidden])) .bpTeam:first-child small:first-child:after,
@@ -99,6 +99,10 @@
 #fxMix>div{position:absolute;top:calc(100% + 12px);right:0;width:320px;padding:18px;background:#151923;color:white;display:grid;gap:14px;border:1px solid #937347;box-shadow:0 12px 28px #0009}
 #fxMix label{display:flex;align-items:center;gap:10px;cursor:pointer}
 #fxMix input{width:auto;accent-color:#ebba73}
+#fxMix>div{max-height:calc(100vh - 112px);overflow:auto}
+#fxMix select{flex:1;min-width:0;width:auto}
+#fxMix label:has(#castMusic){padding-top:12px;border-top:1px solid #93734780}
+#fxMix output{min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
 #fxMix input[type=range]{flex:1;min-width:0;padding:0}
 #fxMix small{color:#d1c4ad}
 @media(max-width:900px){#fxMix>div{position:fixed;top:96px;right:10px}}

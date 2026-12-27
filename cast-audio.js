@@ -71,6 +71,8 @@ const CastAudio=(()=>{
   const [on,level,duck,music,volume]=menu.querySelectorAll("input");
   const ticks=menu.querySelector("#castTicks"),summary=menu.querySelector("summary");
   const [fxReadout,musicReadout]=menu.querySelectorAll("output");
+  const bank=menu.querySelector("#castBank"),note=menu.querySelector("#castMixNote");
+  let localPack;
   const tracks={6:"lobby",8:"map",2:"draft",7:"area",3:"team"};
   const next={lobby:"map",map:"draft",draft:"area",area:"team"};
   const clips={},requests=new Map(),placed=new Set();
@@ -88,14 +90,22 @@ const CastAudio=(()=>{
   const active=()=>amount()&&ctx?.state==="running"&&document.querySelector("#castStage.motionOn");
   function load(name,music=false){
    if(!name||requests.has(name))return;
-   const request=fetch("./audio/"+name+(music?".mp3":".wav"))
-    .then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer();})
+   const local=name.startsWith("horror-");
+   const data=local?Promise.resolve(localPack[name.slice(7)].slice(0)):
+    fetch("./audio/"+name+(music?".mp3":".wav")).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer();});
+   const request=data
     .then(data=>ctx.decodeAudioData(data))
     .then(buffer=>{
      if(closed)return;
      clips[name]=buffer;
      if(name===desired)syncMusic();
-    }).catch(()=>{requests.delete(name);});
+    }).catch(()=>{
+     requests.delete(name);
+     if(name===desired&&local){
+      bank.value="standard";syncMusic();
+      note.textContent="音源を読めないため標準のBGMに戻しました。";
+     }
+    });
    requests.set(name,request);
   }
   function unlock(){
@@ -141,8 +151,11 @@ const CastAudio=(()=>{
   }
   function syncMusic(){
    if(!ctx||closed)return;
-   desired=musicLevel()?tracks[current]:null;
+   const local=bank.value==="horror"&&localPack;
+   const id=n=>n&&local?"horror-"+n:n;
+   desired=musicLevel()?id(tracks[current]):null;
    if(desired)load(desired,true);
+   if(track&&desired&&!clips[desired]&&ctx.state==="running"&&track.scene===current)return;
    const name=ctx.state==="running"&&clips[desired]?desired:null;
    if((track?.name??null)===name)return;
    const t=ctx.currentTime,duration=current===1 ? .24 : .52;
@@ -157,7 +170,7 @@ const CastAudio=(()=>{
     gain.gain.setValueAtTime(0,t);
     gain.gain.linearRampToValueAtTime(1,t+duration);
     src.connect(gain).connect(bed);src.start();
-    track={src,gain,name};load(next[name],true);
+    track={src,gain,name,scene:current,started:t};load(id(next[tracks[current]]),true);
    }
    menu.dataset.track=name||"";
    game(duration*1000);
@@ -209,6 +222,8 @@ const CastAudio=(()=>{
    if(seconds>=lowest)return;
    lowest=seconds;
    if(!seconds||seconds>+ticks.value||!active()||ctx.currentTime<quietUntil)return;
+   if(track?.name.startsWith("horror-")&&CastMusic.hasClock(track.name.slice(7),
+     (ctx.currentTime-track.started)%track.src.buffer.duration))return;
    const name=seconds%2?"tick":"tock";
    if(clips[name])sample(name,master,ctx.currentTime,seconds<=3 ? .68 : .46);
   }
@@ -230,7 +245,27 @@ const CastAudio=(()=>{
    balance();syncMusic();
    if(ducking&&!track)game();
   }
-  refresh();
+  function changeBank(){
+   note.textContent=bank.value==="horror"?"曲に時計音がある区間は秒針を休止します。試合開始で共有音声に戻ります。":"試合開始でBGMから共有音声に戻ります。";
+   syncMusic();
+  }
+  async function restoreBank(){
+   try{
+    const pack=await CastMusic.store();
+    if(closed)return;
+    localPack=pack;
+    bank.options[1].disabled=!pack;
+    bank.value=pack&&CastMusic.selected()?"horror":"standard";
+    changeBank();
+   }catch{note.textContent="端末の保存領域にアクセスできないため標準のBGMを使います。";}
+  }
+  const storage=e=>{if(e.key==="manorCast.bank")restoreBank();};
+  window.addEventListener("storage",storage);
+  bank.onchange=()=>{
+   changeBank();
+   try{CastMusic.select(bank.value==="horror");}catch{}
+  };
+  restoreBank();refresh();
   menu.oninput=()=>{
    refresh();unlock();
    try{
@@ -246,6 +281,7 @@ const CastAudio=(()=>{
   document.addEventListener("click",unlock,true);
   return {play,stop,tick,place,scene,attach:()=>game(0),destroy(){
    closed=true;stop(true);ctx?.close().catch(()=>{});
+   window.removeEventListener("storage",storage);
    document.removeEventListener("pointerdown",outside,true);
    document.removeEventListener("keydown",unlock,true);
    document.removeEventListener("click",unlock,true);

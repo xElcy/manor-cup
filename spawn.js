@@ -13,7 +13,7 @@ const Spawn=(()=>{
     <div class="spTitle"></div>
     <div class="spWing spLeft"></div>
     <div class="spWing spRight"></div>
-    <div class="spMap" style="--cols:${cols};--rows:${rows};width:${Math.min(972,Math.round(844*w/h))}px;height:${Math.min(844,Math.round(972*h/w))}px">
+    <div class="spMap${cols?"":" spLiveMap"}" style="--cols:${cols||1};--rows:${rows||1};width:${Math.min(972,Math.round(844*w/h))}px;height:${Math.min(844,Math.round(972*h/w))}px">
      <canvas width="${Math.round(w)}" height="${Math.round(h)}"></canvas>
      <div class="spSweep"></div>
      <div class="spTiles">${cells.map((_,i)=>`<div class="spTile"><small>${String.fromCharCode(65+i%cols)}${1+Math.floor(i/cols)}</small></div>`).join("")}</div>
@@ -67,7 +67,7 @@ const Spawn=(()=>{
    tile.querySelector("canvas").getContext("2d").drawImage(canvas,cx-size/2,cy-size/2,size,size,0,0,148,148);
   });
   const n=checks?checks.filter(Boolean).length:cells.filter(v=>v==="locked").length;
-  set(".spFoot",`<span class="club${hu}">HUNTER　<strong>${cells.includes("hunter")?1:0}</strong> / 1</span><div><b>SPAWN SELECT</b>${CastClock.html}</div><span class="club${sv}">SURVIVORS　<strong>${n}</strong> / 4</span>`);
+  set(".spFoot",`<span class="club${hu}">HUNTER　<strong>${!cols?"―":cells.includes("hunter")?1:0}</strong> / 1</span><div><b>SPAWN SELECT</b>${CastClock.html}</div><span class="club${sv}">SURVIVORS　<strong>${n}</strong> / 4</span>`);
  }
  return {paint};
 })();

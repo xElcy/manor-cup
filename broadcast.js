@@ -178,6 +178,24 @@ const Broadcast=(()=>{
    <div class="onRound">${m?setName(m,i)+"　"+sides[k]:"対戦開始待ち"}<b>${line(map||"マップ未定",12)}</b></div>
    ${f.players.some(p=>p.name)?`<div class="liveNames">${f.players.map((p,j)=>`<div class="club${(f.sv??0)^Number(j===4)}">${picture(p.char)}<div><b>${line(p.name||"―",10)}</b><small>${line(p.char||(j===4?"ハンター":"サバイバー"),10)}</small></div></div>`).join("")}</div>`:""}`;
  }
+ // Header ornaments use strokes so they scale cleanly with the 1920px stage.
+ const mapStyles={
+  "レオの思い出":["snow","M24 3v42M6 13l36 22M6 35l36-22M18 7l6 6 6-6M18 41l6-6 6 6M7 20l8-1-2-8M41 28l-8 1 2 8M7 28l8 1-2 8M41 20l-8-1 2-8M24 16l7 4v8l-7 4-7-4v-8z"],
+  "軍需工場":["iron","M5 39V21l11-7v9l11-8v9l7-4 1-12h5l2 31zM11 30h3m7 0h3m7 0h3"],
+  "赤の教会":["rose","M24 3Q2 23 24 45Q46 23 24 3zM3 24Q24 2 45 24Q24 46 3 24zM24 9v30M9 24h30"],
+  "聖心病院":["pulse","M2 25h10l5-10 7 22 7-29 4 17h11M5 10h7M8.5 6.5v7"],
+  "湖景村":["tide","M4 28q5-5 10 0t10 0t10 0t10 0M4 36q5-5 10 0t10 0t10 0t10 0M12 22a12 12 0 0 1 24 0M24 3v4M6 11l3 3m30 0 3-3"],
+  "月の河公園":["wheel","M24 4a17 17 0 1 0 .01 0M24 4v17L7 21h34M12 9l24 24m0-24L12 33M14 44l10-23 10 23M11 44h26"],
+  "永眠町":["moon","M36 35A18 18 0 0 1 20 5a18 18 0 1 0 16 30zM34 6v15m-7-7h14M19 26h7m-3-4v8"],
+  "中華街":["silk","M24 2v5M15 7h18v4H15zM15 11c-13 4-13 20 0 23h18c13-3 13-19 0-23M19 11q-11 12 0 23m10-23q11 12 0 23M16 38h16m-8 0v8"],
+  "罪の森":["pine","M24 3L13 19h6L8 33h32L29 19h6zM24 13v31M16 26l8 6 8-6"]
+ };
+ function mapTitle(map,match){
+  const [theme,path]=mapStyles[map]||[];
+  const icon=path?`<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${path}"/></svg>`:"";
+  return `<div class="bpMap" data-theme="${theme||"plain"}"><small>${match}</small>
+   <div class="bpName">${icon}<b>${line(map||"マップ未定",12)}</b>${icon}</div></div>`;
+ }
  function draftScene(data,f,lineup){
   const {m,sv,k,i,map,maps,bans,players,round,n,phase,last,wins,rows}=f;
   const match=m?setName(m,i)+"　"+sides[k]:"対戦待機";
@@ -228,7 +246,7 @@ const Broadcast=(()=>{
     <div class="bpWorld">${picture(map)}</div>
     <div class="bpLight club${side}"></div><div class="bpLight right club${hu}"></div>
     <div class="bpHeader">${team(side,"SURVIVOR")}
-     <div class="bpMap"><small>${match}</small><b>${line(map||"マップ未定",12)}</b></div>
+     ${mapTitle(map,match)}
      ${team(hu,"HUNTER")}</div>
     <div class="bpHistory club${side}">${prior("survivor",side)}</div>
     <div class="bpHistory right club${hu}">${prior("hunter",hu)}</div>
@@ -431,8 +449,10 @@ const Broadcast=(()=>{
     <label><input type="checkbox"> 効果音の間は共有音声を少し下げる</label>
     <label>秒針の音 <select id="castTicks"><option value="10">残り10秒</option><option value="60">常時</option><option value="0">なし</option></select></label>
     <label><input type="checkbox" id="castMusic"> 場面ごとのBGM</label>
+    <label>曲セット <select id="castBank"><option value="standard">標準</option><option value="horror" disabled>ホラー</option></select></label>
+    <a href="./music.html" target="_blank" rel="noopener" style="color:#f9d99f">ホラーBGMの設定・試聴 ↗</a>
     <label>BGM <input aria-label="BGMの音量" type="range" min="0" max="100"><output></output></label>
-    <small>待機・選択・編成紹介ではBGMが共有音声に替わります。試合開始で共有音声に戻ります。</small>
+    <small id="castMixNote" role="status">試合開始でBGMから共有音声に戻ります。</small>
    </div></details>
    <button id="castPreview" class="text" title="配信にも映ります。BAN → サバイバーPICK → ハンターPICK → 試合開始 の順に確認">演出確認</button>
    <button id="castFull" class="outline">全画面</button><span id="castInfo" role="status">第五人格の観戦ウィンドウを選択 → 全画面 → Discordでこのウィンドウを共有</span>

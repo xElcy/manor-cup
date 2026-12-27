@@ -55,6 +55,19 @@ const origin="https://cup.test/";
    const clear=()=>{ctx.fillStyle="#192d41";ctx.fillRect(0,0,c.width,c.height);};
    const pixels=()=>ctx.getImageData(0,0,c.width,c.height);
    const scan=Vision.reader(Catalog);
+   // Bright snow obscures the map grid in a stretched 16:9 capture.
+   // Neither two portraits nor bare terrain should switch the broadcast.
+   c.width=1280;c.height=720;clear();
+   ctx.fillStyle="#c4d2df";ctx.fillRect(300,65,665,576);
+   for(let i=0;i<4;i++){
+    const y=102+Math.round(145*i*.77);
+    ctx.fillStyle="#e2dfcc";ctx.fillRect(1062,y,65,88);
+    ctx.fillStyle="#233848";ctx.fillRect(1066,y+5,57,65);
+    if(i===1&&scan(pixels(),[],false,true)?.kind==="area")throw Error("Incomplete area roster");
+   }
+   const snow=scan(pixels(),[],false,true);
+   if(snow?.kind!=="area"||snow.icons.length!==4||!snow.viewport||snow.grid)throw Error("Missing ungridded spawn view");
+   c.width=1918;c.height=935;
    clear();
    const empty=!scan(pixels())&&!Vision.result(pixels());
    ctx.lineWidth=2;ctx.strokeStyle="#ccdeff";ctx.fillStyle="white";ctx.textAlign="center";
@@ -322,7 +335,7 @@ const origin="https://cup.test/";
    navigator.mediaDevices.getDisplayMedia=async()=>c.captureStream(5);
    const picks=window.scanPicks=["気象学者","幸運児","一等航海士","呪術師","心の獣"];
    window.phase="lobby";
-   Vision.reader=()=>()=>phase==="lobby"?{kind:"lobby"}:phase==="area"?{kind:"area",grid:window.testGrid,icons:picks.slice(0,4).map((name,i)=>({name,x:5,y:5,w:40,h:80,
+   Vision.reader=()=>()=>phase==="lobby"?{kind:"lobby"}:phase==="area"?{kind:"area",grid:window.testGrid,viewport:window.liveMap,icons:picks.slice(0,4).map((name,i)=>({name,x:5,y:5,w:40,h:80,
     talents:[...["36","0","","39"][i]].map((key,offset)=>({key,offset}))})).reverse(),hunter:window.noHunter?"":picks[4],ready:true}:
     ["pick","lock"].includes(phase)?{kind:"draft",map:"罪の森",picks:[...picks.slice(0,4),""],empty:[],locks:[true,true,true,true,false],named:[true,true,true,true,false],
      bans:[["野人","骨董商","弓使い","航空エンジニア"],[]],phase:phase==="pick"?"サバイバー天賦":"天賦確定"}:null;
@@ -385,8 +398,12 @@ const origin="https://cup.test/";
   await advance("area",'#castStage[data-scene="7"]');
   await studio.waitForTimeout(1550);
   assert.equal(await studio.innerHTML("#castBoard"),"");
+  await studio.evaluate(()=>window.liveMap={x:60,y:10,w:180,h:150,cols:0,rows:0,cells:[]});
+  await studio.waitForSelector(".spLiveMap");
+  assert.equal(await studio.locator(".spSeal").count(),0);
+  assert.equal(await studio.locator(".spCard").count(),5);
   await studio.evaluate(()=>window.testGrid={x:60,y:10,w:180,h:150,cols:3,rows:3,cells:["locked","preview","","","","","","",""]});
-  await studio.waitForSelector(".spMap");
+  await studio.waitForSelector(".spMap:not(.spLiveMap)");
   await studio.waitForSelector('#fxMix[data-track="area"]',{state:"attached"});
   assert.equal(await studio.locator(".spSeal").count(),2);
   await studio.evaluate(()=>window.testGrid.cells[1]="locked");

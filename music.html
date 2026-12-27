@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; media-src blob: 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>配信BGM ｜ 荘園記録室</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#eee9dd;background:radial-gradient(ellipse at top,#252534,transparent 74%),#0e1016;font:15px/1.7 "Yu Gothic UI",Meiryo,sans-serif;min-height:100vh}
+main{width:min(700px,94%);margin:auto;padding:5vh 0}
+header,section{border-bottom:1px solid #eac77b42;padding:18px 0}
+h1{margin:0;font:700 32px/1.6 "Yu Mincho",serif;letter-spacing:.08em}
+p{margin:.5em 0;color:#c3c3cd}
+small{color:#ecc986;letter-spacing:.16em;font-weight:700}
+button,select,input::file-selector-button{font:inherit;cursor:pointer;color:#ffda96;background:#15151d;border:1px solid #977b51;border-radius:5px;padding:7px 14px}
+input{font:inherit;width:100%}
+input::file-selector-button{color:#180e05;background:#edc987;margin-right:15px;font-weight:bold}
+button:disabled{opacity:.45;cursor:default}
+button:not(:disabled):hover,select:hover{border-color:#ffd68a;background:#332c25}
+#status{color:#ffda96}
+label{display:flex;align-items:center;justify-content:space-between;font-weight:bold}
+article{display:grid;align-items:center;grid-template-columns:38px 1fr auto;gap:10px;padding:10px 0;border-bottom:1px solid #ffffff13}
+b{color:#ffda96;font:italic 22px Georgia,serif}
+span{display:block;color:#b5b5c0;font-size:13px}
+audio{width:100%;margin-top:18px;height:38px}
+audio[hidden]{display:none}
+</style>
+<script defer src="cast-music.js?v=1"></script>
+<script defer src="music.js?v=1"></script>
+</head>
+<body><main>
+<header><small>荘園記録室　／　配信設定</small>
+<h1>場面ごとのBGM</h1>
+<p>配信に使うブラウザで設定してください。音源はこのブラウザに保存され、サーバーには送信されません。</p></header>
+<section>
+<input type="file" id="file" accept=".manorbgm" aria-label="ホラーBGMを読み込む">
+<p id="status" role="status">5曲入りの Manor-Horror.manorbgm を選ぶと、ホラーに切り替わります。</p>
+<label>配信で使う曲セット<select id="bank"><option value="standard">標準</option><option value="horror" disabled>ホラー</option></select></label>
+</section>
+<section>
+<small>場面別の試聴</small>
+<div id="scenes"></div>
+<audio hidden controls></audio>
+<p>試聴はこのページだけで再生します。配信の音量は配信画面の「効果音」で調整できます。</p>
+</section>
+<p>ホラーでは、曲に時計の音が入る区間はタイマーの秒針を休止します。試合が始まるとBGMが止まり、ゲーム音に戻ります。</p>
+</main></body></html>

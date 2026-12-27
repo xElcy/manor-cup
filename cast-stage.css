@@ -25,7 +25,33 @@
 .bpMap:before{content:"";position:absolute;inset:0 -32px -20px;background:linear-gradient(172deg,#222434,#080e19 80%);clip-path:polygon(0 0,100% 0,91% 82%,50% 100%,9% 82%);z-index:-1}
 .bpMap:after{content:"";position:absolute;inset:0 -32px -21px;background:var(--edge-light);clip-path:polygon(0 0,9% 81%,50% 98%,91% 81%,100% 0,91.4% 82.5%,50% 100%,8.6% 82.5%)}
 .bpMap small{color:#ecc586;letter-spacing:.12em}
-.bpMap b{font:800 39px/1.55 var(--title);letter-spacing:.08em}
+.bpMap[data-theme]{--ink:#ecc586;--shine:#fff8df;--veil:#282433;--face:var(--title);--space:.08em;isolation:isolate}
+.bpMap[data-theme]:before{background:radial-gradient(ellipse at 50% 5%,var(--veil),#080e19 86%)}
+.bpMap[data-theme]:after{background:linear-gradient(90deg,var(--ink),var(--shine),var(--ink))}
+.bpMap[data-theme] small{color:var(--ink)}
+.bpName{display:flex;align-items:center;justify-content:center;gap:18px}
+.bpName svg{width:37px;height:37px;fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 6px var(--veil))}
+.bpName svg:last-child{transform:scaleX(-1)}
+.bpName b{font:800 41px/1.55 var(--face);white-space:nowrap;letter-spacing:var(--space);padding-left:var(--space);
+ color:var(--shine);background:linear-gradient(var(--shine) 43%,var(--ink) 81%);background-clip:text;-webkit-text-fill-color:transparent;
+ filter:drop-shadow(0 3px 1px #000a) drop-shadow(0 0 8px var(--veil))}
+.bpMap[data-theme="snow"]{--ink:#99dcff;--shine:#f6fdff;--veil:#27547b;--face:"Yu Mincho","Hiragino Mincho ProN",serif;--space:.12em}
+.bpMap[data-theme="snow"] .bpName:before{content:"";position:absolute;inset:0 0 -4px;pointer-events:none;
+ background:radial-gradient(circle at 8px 9px,#fff 1px,transparent 2px) 0 0/59px 53px,
+ radial-gradient(circle at 15px 12px,#c7edff 1.4px,transparent 2.5px) 0 0/89px 83px;
+ mask-image:linear-gradient(90deg,#000,#0003 33% 67%,#000)}
+.motionOn .bpMap[data-theme="snow"] .bpName:before{animation:bpSnow 6s linear infinite}
+@keyframes bpSnow{to{background-position:0 53px,0 83px}}
+.bpMap[data-theme="iron"]{--ink:#f6ab68;--veil:#573424;--face:"Yu Gothic","Meiryo",sans-serif;--space:.16em}
+.bpMap[data-theme="iron"] b{-webkit-text-stroke:1.3px #ffddae}
+.bpMap[data-theme="rose"]{--ink:#ff919b;--veil:#66243d;--face:"MS PMincho","Yu Mincho",serif;--space:.18em}
+.bpMap[data-theme="pulse"]{--ink:#9debdc;--veil:#174947;--face:"Meiryo",sans-serif;--space:.13em}
+.bpMap[data-theme="tide"]{--ink:#85ceff;--veil:#154162;--face:"Yu Mincho",serif;--space:.22em}
+.bpMap[data-theme="wheel"]{--ink:#ffd179;--veil:#633355;--face:"Meiryo","Yu Gothic",sans-serif;--space:.06em}
+.bpMap[data-theme="wheel"] b{transform:skewX(-7deg)}
+.bpMap[data-theme="moon"]{--ink:#dcbdff;--veil:#442b67;--face:"Yu Mincho",serif;--space:.26em}
+.bpMap[data-theme="silk"]{--ink:#ffb45b;--veil:#8b2726;--face:"HGS行書体","Yu Mincho",serif;--space:.18em}
+.bpMap[data-theme="pine"]{--ink:#afdb99;--veil:#21462a;--face:"MS Mincho","Yu Mincho",serif;--space:.2em}
 .bpHistory{position:absolute;left:25px;top:136px;max-width:1200px;z-index:5}
 .bpHistory.right{left:auto;right:25px;max-width:625px}
 .bpHistory .onPrior{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:6px 12px;background:linear-gradient(100deg,#060915eb,#0a0d19b8);border-left:3px solid var(--accent)}

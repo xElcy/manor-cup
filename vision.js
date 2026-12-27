@@ -287,12 +287,12 @@ const talentRefs=Object.entries({
  6:"0000011000033540006872100386860037699920020039810000085000000100",
  9:"0000000000342200004574301422761000478620263085400000200000000000"
 }).map(([key,s])=>({key,v:norm(Array.from(s,Number))}));
-function talentSignature(im,x,y,w){
+function talentSignature(im,x,y,w,h){
  const bins=[];
  for(let j=0;j<8;j++)for(let i=0;i<8;i++){
   let sum=0;
   for(let dy=.5;dy<5;dy++)for(let dx=.5;dx<5;dx++){
-   const c=gray(im,x+(i+dx/5)*w/8,y+(j+dy/5)*w/8);
+   const c=gray(im,x+(i+dx/5)*w/8,y+(j+dy/5)*h/8);
    sum+=Math.max(0,Math.min(1,(c-79)/85));
   }
   bins.push(Math.round(sum*9/25));
@@ -300,14 +300,14 @@ function talentSignature(im,x,y,w){
  return bins;
 }
 function readTalents(im,box){
- const {x,y,w}=box;
- if(x<0||x+w>im.width||y<0||y+2*w>im.height)return [];
+ const {x,y,w,h}=box;
+ if(x<0||x+w>im.width||y<0||y+h>im.height)return [];
  const matches=[];
  // A single icon may occupy either slot or be centred between them.
  for(const offset of [0,1,.5]){
   const scores=talentRefs.map(()=>0);
   for(const shift of [-.06,0,.06]){
-   const bins=talentSignature(im,x,y+(offset+shift)*w,w);
+   const bins=talentSignature(im,x,y+(offset+shift)*h/2,w,h/2);
    const ink=bins.reduce((n,k)=>n+k,0);
    if(ink<27||ink>260)continue;
    const v=norm(bins);
@@ -322,36 +322,38 @@ function readTalents(im,box){
  return matches.sort((a,b)=>b.score-a.score).slice(0,1);
 }
 function area(im,{w,t,r}){
- // The map may have three or four columns. Verify the grid separately:
- // its cell size does not determine the scale of the portrait rail.
- const grid=edges(im,w*.18,w*.82,t+110*r,t+765*r,true,r).filter(o=>o.v>.52).sort((a,b)=>a.i-b.i);
- if(!grid.some((a,i)=>grid.slice(i+1).some(b=>{
-  const step=b.i-a.i;
-  return step>150*r&&step<350*r&&grid.some(c=>Math.abs(c.i-b.i-step)<step*.055);
- })))return;
+ // Detect the four cream portrait frames independently. On bright maps
+ // a white grid can disappear into the terrain. Capture may stretch X and Y.
  const lines=edges(im,.69*w,.99*w,t+145*r,t+700*r,true,r).filter(o=>o.v>.4).sort((a,b)=>a.i-b.i);
  for(const {i:x} of lines){
   for(const right of lines){
    const scale=(right.i-x)/94;
-   if(scale<.78*r||scale>1.42*r)continue;
+   if(scale<.68*r||scale>1.42*r)continue;
    const tops=edges(im,x+8*scale,x+83*scale,t+22*r,t+810*r,false,r).filter(o=>o.v>.65).sort((a,b)=>a.i-b.i);
-   for(const first of tops){
-    const last=tops.find(l=>Math.abs(l.i-first.i-435*scale)<23*scale);
-    if(!last)continue;
+   for(const first of tops)for(const last of tops){
     const z=(last.i-first.i)/435;
+    if(z<.78*r||z>1.38*r||z/scale<.80||z/scale>1.27)continue;
     if(![1,2].every(j=>tops.some(u=>Math.abs(u.i-first.i-145*j*z)<5*z)))continue;
-    return Array.from({length:4},(_,i)=>({x:x+4*z,y:first.i+(5+145*i)*z,s:86*z}));
+    const cards=Array.from({length:4},(_,i)=>({x:x+4*scale,y:first.i+(5+145*i)*z,s:86*scale,z}));
+    // The broad pale strip under each portrait distinguishes top edges
+    // from bottom edges and excludes ordinary lists and the result table.
+    const framed=cards.filter(card=>{
+     let bright=0;
+     for(let j=1;j<10;j++)if(gray(im,card.x+card.s*j/10,card.y+97*z)>114)bright++;
+     return bright>=6;
+    });
+    if(framed.length>=3)return cards;
    }
   }
  }
 }
 // Even if names or the right-hand roster are obscured, the spawn grid is
 // enough to identify this scene. Require both axes to avoid draft frames.
-function spawnGrid(im,{w,t,h,r}){
+function spawnGrid(im,{w,t,h,r},rail=false){
  // Require the outside lines as well. A partial crop must never be stretched
  // into a different map or pick up the adjacent roster.
  function axis(lines,min,max,centre,tolerance){
-  const strong=lines.filter(l=>l.v>.47).map(l=>l.i).sort((a,b)=>a-b);
+  const strong=lines.filter(l=>l.v>(rail ? .27 : .47)).map(l=>l.i).sort((a,b)=>a-b);
   for(const start of strong)for(const end of strong.slice().reverse()){
    if(Math.abs((start+end)/2-centre)>tolerance)continue;
    for(const count of [4,3]){
@@ -630,10 +632,12 @@ function reader(catalog){
   if(!dict&&catalog)dict=fonts(catalog);
   const fr=active(im),{w,t,r}=fr;
   const measured=preferMap?spawnGrid(im,fr):null;
-  const b=measured?null:boxes(im,fr,dict?.[0]);
+  const roster=preferMap?area(im,fr):null;
+  const b=measured||roster?null:boxes(im,fr,dict?.[0]);
   if(!b){
-   const cards=area(im,fr);
+   const cards=preferMap?roster:area(im,fr);
    if(!cards){
+    if(measured)return {kind:"area",icons:[],hunter:"",ready:false,grid:measured};
     if(lobby(im,fr))return {kind:"lobby"};
     const grid=measured||spawnGrid(im,fr);
     if(grid)return {kind:"area",icons:[],hunter:"",ready:false,grid};
@@ -642,15 +646,16 @@ function reader(catalog){
     const found=scan(inner,previous,false);
     if(found?.icons)for(const o of found.icons){o.x+=inner.x;o.y+=inner.y;}
     if(found?.grid){found.grid.x+=inner.x;found.grid.y+=inner.y;}
+    if(found?.viewport){found.viewport.x+=inner.x;found.viewport.y+=inner.y;}
     return found;
    }
-   const lib=[...previous,...samples],z=cards[0].s/86;
+   const lib=[...previous,...samples],sx=cards[0].s/86,z=cards[0].z;
    const icons=cards.map(({x,y,s})=>{
-    const v=norm(patch(im,x,y,s));
-    const text=word(im,x+194*z,y+45*z,196*z,32*z);
+    const v=norm(patch(im,x,y,s,86*z));
+    const text=word(im,x+194*sx,y+45*z,196*sx,32*z);
     const label=matchName(text,dict?.[0]),byFace=nearest(v,lib,.78);
     const name=label.score>=.61?label.name:label.name&&byFace&&label.name!==byFace?"":label.name||byFace;
-    const box={name,x:x-62*z,y:y-3*z,w:54*z,h:108*z};
+    const box={name,x:x-62*sx,y:y-3*z,w:54*sx,h:108*z};
     return {...box,talents:readTalents(im,box)};
    });
    // Area selection puts the hunter on the left. The second line is the character,
@@ -661,15 +666,19 @@ function reader(catalog){
    const checks=cards.map(box=>{
     let green=0;
     for(let j=80;j<119;j+=2)for(let i=211;i<258;i+=2){
-     if(box.x+i*z>=w)continue;
-     const p=(Math.round(box.y+j*z)*w+Math.round(box.x+i*z))*4;
+     if(box.x+i*sx>=w)continue;
+     const p=(Math.round(box.y+j*z)*w+Math.round(box.x+i*sx))*4;
      if(im.data[p+1]>100&&im.data[p+1]>im.data[p]*1.18&&im.data[p+1]>im.data[p+2]*1.15)green++;
     }
     return green>6;
    });
    clockFonts??=buildClockFonts();
    const seconds=clockAt(im,w*.293,cards[0].y-106*z,z,true);
-   return {kind:"area",icons,hunter,ready:checks.every(Boolean),checks,grid:measured||spawnGrid(im,fr),clock:{seconds}};
+   const grid=measured||spawnGrid(im,fr)||spawnGrid(im,fr,true);
+   // A confirmed roster is enough to show the live centre. Do not infer
+   // cell positions or place seals until both grid axes are measurable.
+   const viewport={x:.21*w,y:t+.045*fr.h,w:.56*w,h:.91*fr.h,cols:0,rows:0,cells:[]};
+   return {kind:"area",icons,hunter,ready:checks.every(Boolean),checks,grid,viewport,clock:{seconds}};
   }
   const refs=[],empty=[],conflicts={},named=[];
   function read({x,y,s},role,ban,index){

@@ -217,7 +217,8 @@ const Analysis=(()=>{
  function crop(canvas,box,offset){
   const c=document.createElement("canvas");c.width=54;c.height=54;
   const ctx=c.getContext("2d",{willReadFrequently:true});
-  ctx.drawImage(canvas,box.x,box.y+offset*box.w,box.w,box.w,0,0,54,54);
+  const height=box.h/2;
+  ctx.drawImage(canvas,box.x,box.y+offset*height,box.w,height,0,0,54,54);
   return c.toDataURL();
  }
  function readTalents(canvas,icons){
@@ -277,7 +278,7 @@ const Analysis=(()=>{
    if(cue==="loading"){gameVotes=0;return true;}
   }
   scan??=Vision.reader(Catalog);
-  let res=scan(pixels,draft?.refs,!live,live&&(scene===7||scene===2&&!!draft?.picks[4]));
+  let res=scan(pixels,draft?.refs,!live,live&&(scene===7||scene===2));
   const wide=!res&&wideCopy(canvas);
   if(wide){
    res=scan(wide.pixels,draft?.refs,false);
@@ -374,7 +375,8 @@ const Analysis=(()=>{
    if(changes.length){history.push(changes.join(" ・ "));if(history.length>60)history.shift();}
    draft=res;phase=res.phase;
   }else{
-   spawn=res.grid?{...res.grid,canvas,checks:res.checks,names:res.icons.map(o=>o.name)}:null;
+   const board=res.grid||res.viewport;
+   spawn=board?{...board,canvas,checks:res.checks,names:res.icons.map(o=>o.name)}:null;
    if(res.icons.length)areaPicks=res.icons.map(o=>o.name);
    if(res.hunter)areaHunter=res.hunter;
    readTalents(canvas,res.icons);

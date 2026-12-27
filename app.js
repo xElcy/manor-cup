@@ -76,7 +76,7 @@ function render(){
  <h1>${admin?button("rename","<span>"+title+"</span>"+icon("pencil",20),"editTitle",'title="大会名を変更" aria-label="大会名を変更　'+title+'"'):title}</h1>
  ${m ? `<div class="meta">${icon("date",16)}${esc(m.date.replaceAll("-","."))}<b></b>${icon("swords",17)}BO${m.bo}<b></b>${icon("cup",17)}第${(selected ?? state.matches.length-1)+1}対戦</div>`:""}</div>`;
  $("#content").innerHTML = page==="rules" ? rules() : page==="history" ? historyPage() : m ? board(m) :
-   `<section class="panel empty lobby"><h2>${admin?"第1対戦の準備":"対戦開始までお待ちください"}</h2>${admin ? `<p>${"BO"+(state.preset?.bo||3)}　／　${state.preset?.bp===false?"結果のみ入力":"BAN・PICKあり"}　／　${(state.preset?.rules.points||Score.points).join("・")} 点</p><div class="lobbyBtns">${button("custom",icon("gear",16)+" カスタム設定","outline")}${newButton()}</div>`:"対戦が決まると、この画面に表示されます。"}</section>`;
+   `<section class="panel empty lobby"><h2>${admin?"第1対戦の準備":"対戦開始までお待ちください"}</h2>${admin ? `<p>${"BO"+(state.preset?.bo||3)}　／　${state.preset?.bp===false?"結果のみ入力":"BAN・PICKあり"}　／　${esc(Score.label(state.preset?.rules))}</p><div class="lobbyBtns">${button("custom",icon("gear",16)+" カスタム設定","outline")}${newButton()}</div>`:"対戦が決まると、この画面に表示されます。"}</section>`;
  if(cloud&&admin&&!state.rev&&page==="home"&&localRecord()){
   $("#content").insertAdjacentHTML("afterbegin",`<div class="past">この端末に以前の記録があります。${button("importLocal","共有先にコピー","outline")}</div>`);
  }
@@ -92,9 +92,10 @@ function board(m) {
  <section class="scoreboard">
  ${side(0)}
  <div class="center">${chip(r.status)}<div class="score" aria-label="勝利セット数"><span>${r.wins[0]}</span><i>:</i><span>${r.wins[1]}</span></div>
- <div class="total">${tag(0,r.total[0])} <small>合計得点</small> ${tag(1,r.total[1])}</div></div>
+ <div class="total${Math.max(...r.total)>99?" wideScore":""}">${tag(0,r.total[0])} <small>合計得点</small> ${tag(1,r.total[1])}</div></div>
  ${side(1)}
  </section>${winner}
+ ${m.rules?.scoring?`<div class="past">配点　${esc(Score.label(m.rules))}</div>`:""}
   ${r.next>=0&&m.sets[r.next]?.readScore?`<div class="past">映像解析　${sides[m.sets[r.next].readScore.k]}・${Number(m.sets[r.next].readScore.escapes)}人脱出（仮集計）　${admin?"未確定の選択と結果を確認してください。":"運営の確認待ち"}</div>`:""}
   ${r.next>=0?(m.bp?draftBoard(m,r.next):Lineup.panel(m,r.next)):""}
  ${heading("セット別結果",mainAction)}
@@ -174,7 +175,7 @@ function mergeChanges(base,draft,latest){
  function mergeMatch(old,mine,theirs){
   if(equal(old,theirs)||equal(mine,theirs))return mine;
   if(!old.sets)conflict();
-  const structure=m=>({...m,sets:m.sets.map(({details,halves,draft,...s})=>s)});
+  const structure=m=>({...m,sets:m.sets.map(({details,halves,hunterScores,draft,...s})=>s)});
   if(!equal(structure(old),structure(mine))||!equal(structure(old),structure(theirs)))conflict();
   const result=structuredClone(theirs);
   old.sets.forEach((base,i)=>{
@@ -189,9 +190,10 @@ function mergeChanges(base,draft,latest){
        !equal(base.halves,left.halves)||!equal(base.halves,right.halves))conflict();
     dest.draft=next;
    }
-   const outcomes=s=>[s.halves,...[0,1].map(k=>Array.from({length:4},(_,j)=>s.details?.[k]?.players[j].out||""))];
-   const [counts,...outs]=combine(outcomes(base),outcomes(left),outcomes(right));
+   const outcomes=s=>[s.halves,s.hunterScores,...[0,1].map(k=>Array.from({length:4},(_,j)=>s.details?.[k]?.players[j].out||""))];
+   const [counts,hunterScores,...outs]=combine(outcomes(base),outcomes(left),outcomes(right));
    dest.halves=counts;
+   if(hunterScores)dest.hunterScores=hunterScores;
    dest.details=[0,1].map(k=>{
     const entries=[base,left,right].map(s=>s.details?.[k]);
     const field=read=>combine(...entries.map(x=>read(x)||""));
@@ -313,9 +315,9 @@ function detail(i){
  const m=current(), s=m.sets[i]||Score.emptySet(), r=Score.result(m), row=r.rows[i];
  const section = sides.map((side,k)=>{
    const d=s.details?.[k], t=Number(s.first!==k), n=s.halves[k];
-   return `<section class="half"><h3>${side}　${n===-1?"未入力":n+"人脱出　"+row.halves[k].join(" : ")}</h3>
+   return `<section class="half"><h3>${side}　${n===-1?"未入力":(m.rules?.scoring==="chairs"?n+"回吊り":m.rules?.scoring==="direct"?"直接入力":n+"人脱出")+"　"+row.halves[k].join(" : ")}</h3>
    <p>サバイバー　${tag(t,team(m,t))}　／　ハンター　${tag(1-t,team(m,1-t))}</p>
-   ${d?`<div class="scroll"><table><tr><th>陣営</th><th>選手</th><th>キャラ</th><th>結果</th></tr>${d.players.map((p,j)=>`<tr><td>${j===4?"ハンター":"サバイバー"}</td><td>${esc(p.name)||"–"}</td><td>${esc(p.char)||"–"}</td><td>${j===4 && n>=0?4-n+"捕獲":esc(p.out)||"–"}</td></tr>`).join("")}</table></div>
+   ${d?`<div class="scroll"><table><tr><th>陣営</th><th>選手</th><th>キャラ</th><th>結果</th></tr>${d.players.map((p,j)=>`<tr><td>${j===4?"ハンター":"サバイバー"}</td><td>${esc(p.name)||"–"}</td><td>${esc(p.char)||"–"}</td><td>${j===4 && n>=0?Score.manual(m.rules)?row.halves[k][1-t]+"点":4-n+"捕獲":esc(p.out)||"–"}</td></tr>`).join("")}</table></div>
    <p>サバイバーBAN　${esc(d.banS)||"–"}<br>ハンターBAN　${esc(d.banH)||"–"}<br>試合時間　${esc(d.time)||"–"}</p>`:""}</section>`;
  }).join("");
  dialog(setName(m,i)+"　"+esc(s.map||"マップ未定"),(m.bp?pastDraft(m,i):"")+section+(admin&&(!m.bp||s.halves[0]>=0)&&row.status!=="実施なし"?button("input",icon("pencil")+"記録を編集","gold",'data-i="'+i+'"'):""));
@@ -326,7 +328,19 @@ function editSet(i){
  const locked=m.bp && (i>Score.result(m).next && Score.result(m).next>=0 || !s.halves.some(n=>n>=0) && Draft.read(m,i).next);
  if(locked)return toast("先にBAN・PICKを完了してください。");
  const pending=m.bp && (s.halves[0]<0 || !!Draft.read(m,i).next);
- if(s.readScore&&s.halves[s.readScore.k]===-1)s.halves[s.readScore.k]=s.readScore.escapes;
+ const manual=Score.manual(m.rules),direct=m.rules?.scoring==="direct";
+ function readScores(f,preview=false){
+  const read=key=>f.get(key)===""||!f.has(key)?-1:Number(f.get(key));
+  const halves=[read("n0"),read("n1")];
+  if(!direct)return {halves};
+  const hunterScores=[read("h0"),read("h1")];
+  for(const k of [0,1])if((halves[k]<0)!==(hunterScores[k]<0)){
+   if(!preview)throw Error(sides[k]+"の両陣営の得点を入力してください。未入力に戻す場合は両方を空にします。");
+   halves[k]=-1;
+  }
+  return {halves,hunterScores};
+ }
+ if(!manual&&s.readScore&&s.halves[s.readScore.k]===-1)s.halves[s.readScore.k]=s.readScore.escapes;
  const known=recordedPlayers();
  const halves = sides.map((side,k)=>{
  if(pending && k===1)return '<p>後半の結果は後半のBAN・PICKが終わると入力できます。</p>';
@@ -336,8 +350,14 @@ function editSet(i){
    return `<div class="player ${p?.char&&imageFor(p.char)?"withIcon":""}"><input name="p${key}" aria-label="選手名" value="${esc(p?.name)}" maxlength="28" list="players" placeholder="選手名">${picture(p?.char,"tiny")}<input ${m.bp?"readonly":""} name="c${key}" aria-label="キャラ名" value="${esc(p?.char)}" maxlength="28" placeholder="キャラ名" list="chars">
    ${j===4?"<span>ハンター</span>":`<select aria-label="個人の結果" data-out="${k}" name="o${key}">${options(["未記録","脱出","脱落"],["","脱出","脱落"].indexOf(p?.out||""))}</select>`}</div>`;
  };
+ const numeric=(label,name,value,max)=>`<label>${label}<input type="number" inputmode="numeric" min="0" max="${max}" step="1" name="${name+k}" placeholder="未入力" value="${value>=0?Number(value):""}"></label>`;
  return `<section class="half"><h3>${side}<small id="role${k}"></small></h3>
- <div class="escape">脱出人数<div class="choices">${[0,1,2,3,4,-1].map(n=>`<label><input type="radio" name="n${k}" value="${n}" ${s.halves[k]===n?"checked":""}><span>${n===-1?"未入力":n}</span></label>`).join("")}</div></div>
+ ${direct?`<div class="pair">${numeric("サバイバー得点","n",s.halves[k],999)}${numeric("ハンター得点","h",s.hunterScores?.[k],999)}</div>`:
+ manual?`<div class="chairEntry">${numeric("ハンターの吊り数","n",s.halves[k],99)}
+   <button type="button" class="outline" data-step="-1" aria-label="${side}の吊り数を減らす">−</button>
+   <button type="button" class="outline" data-step="1" aria-label="${side}の吊り数を増やす">＋</button>
+   <button type="button" class="text" data-step="clear">未入力に戻す</button></div>`:
+ `<div class="escape">脱出人数<div class="choices">${[0,1,2,3,4,-1].map(n=>`<label><input type="radio" name="n${k}" value="${n}" ${s.halves[k]===n?"checked":""}><span>${n===-1?"未入力":n}</span></label>`).join("")}</div></div>`}
  <div class="preview" id="pt${k}"></div>
  <details><summary>選手・キャラ・個人結果・BAN・時間</summary>
  <h4>サバイバー</h4>${[0,1,2,3].map(player).join("")}<h4>ハンター</h4>${player(4)}
@@ -350,8 +370,9 @@ function editSet(i){
  <div class="pair"><label>マップ<input ${m.bp?"readonly":""} name="map" maxlength="32" list="maps" value="${esc(s.map)}" placeholder="選択または入力"></label>
  <label>前半の陣営<select ${m.bp?"disabled":""} name="first">${options(sideLabels(m.teams),s.first)}</select></label></div>
  ${list("maps",maps)}${list("players",known.map(p=>p.name))}${list("chars",known.map(p=>p.char))}
- ${halves}<p>個人結果を4人分選ぶと脱出人数に反映します。前半だけでも保存できます。</p>`,cloud?"保存して共有":"結果を保存",f=>commit(d=>{
- const a=d.matches[idx], first=m.bp?s.first:Number(f.get("first")), counts=[+f.get("n0"),pending?-1:+f.get("n1")];
+ ${manual?`<p>${esc(Score.label(m.rules))}　空欄は未入力です。0点の場合も「0」を入力してください。</p>`:""}
+ ${halves}<p>${manual?"個人結果は得点に影響しません。":"個人結果を4人分選ぶと脱出人数に反映します。"}前半だけでも保存できます。</p>`,cloud?"保存して共有":"結果を保存",f=>commit(d=>{
+ const a=d.matches[idx], first=m.bp?s.first:Number(f.get("first")), scores=readScores(f),counts=scores.halves;
  if(m.bp && ((counts[0]<0 && Draft.read(m,i).entries.some(x=>x.k===1)) || (counts[1]<0 && a.sets.slice(i+1).some(z=>z.draft?.length))))
    throw Error("後のBAN・PICKが始まっています。先にその選択を戻してください。");
  const details=[0,1].map(k=>{
@@ -361,14 +382,14 @@ function editSet(i){
     return {name:f.get("p"+key).trim(),char:f.get("c"+key).trim(),out:["","脱出","脱落"][+f.get("o"+key)]};
    });
    const n=counts[k], how=x=>players.filter(p=>p.out===x).length;
-   if((n<0 && players.some(p=>p.out)) || (n>=0 && (how("脱出")>n || how("脱落")>4-n)))
+   if(!manual&&((n<0 && players.some(p=>p.out)) || (n>=0 && (how("脱出")>n || how("脱落")>4-n))))
     throw Error(sides[k]+"の脱出人数と個人結果が一致しません。個人結果の欄を確認してください。");
    const entry={players,banS:f.get("bs"+k).trim(),banH:f.get("bh"+k).trim(),time:f.get("time"+k).trim()};
    return players.some(p=>p.name||p.char||p.out)||entry.banS||entry.banH||entry.time ? entry : null;
  });
- a.sets[i]={...s,first,map:normalizeMap(f.get("map").trim()),halves:counts,details};
+ a.sets[i]={...s,first,map:normalizeMap(f.get("map").trim()),...scores,details};
  delete a.sets[i].readScore;
- if(first!==s.first || String(counts)!==String(s.halves)){delete a.decision;delete a.reason;}
+ if(first!==s.first || String(counts)!==String(s.halves)||String(scores.hunterScores)!==String(s.hunterScores)){delete a.decision;delete a.reason;}
  const r=Score.result(a);
  if(!r.extra && a.sets.length>a.bo){
    if(a.sets[a.bo].details?.some(Boolean)||a.sets[a.bo].draft?.length)throw Error("先に延長戦の選手記録を取り消してください。");
@@ -378,19 +399,28 @@ function editSet(i){
  const form=modal.querySelector("form");
  function preview(e){
    const k=e?.target.dataset.out;
-   if(k!==undefined){
+   if(!manual&&k!==undefined){
     const values=[...form.querySelectorAll('[data-out="'+k+'"]')].map(v=>+v.value);
     if(values.every(Boolean))form.elements["n"+k].value=String(values.filter(v=>v===1).length);
    }
-   const first=+form.elements.first.value, halves=[+form.elements.n0.value,pending?-1:+form.elements.n1.value];
+   const first=+form.elements.first.value, scores=readScores(new FormData(form),true);
    for(const k of [0,1]){
     if(k===1&&pending)continue;
-    const t=Number(first!==k), pts=Score.half({first,halves},k,m.rules?.points);
+    const invalid=manual&&(!form.elements["n"+k].validity.valid||direct&&!form.elements["h"+k].validity.valid);
+    const t=Number(first!==k), pts=invalid?null:Score.half({first,...scores},k,m.rules);
     $("#role"+k).innerHTML="サバイバー　"+tag(t,team(m,t))+"　／　ハンター　"+tag(1-t,team(m,1-t));
     $("#pt"+k).innerHTML=pts?tag(0,team(m,0)+"　"+pts[0])+"　:　"+tag(1,pts[1]+"　"+team(m,1)):"";
    }
  }
- form.onchange=preview; preview();
+ form.onclick=e=>{
+  const step=e.target.dataset.step;
+  if(step===undefined)return;
+  const field=e.target.closest(".chairEntry").querySelector("input");
+  field.value=step==="clear"?"":Math.max(0,Math.min(99,Math.trunc(Number(field.value))+Number(step)));
+  preview();
+ };
+ if(manual)form.oninput=preview;
+ form.onchange=preview;preview();
 }
 function share(){
  if(!cloud)return dialog("共同管理と観戦",`<p>現在はこの端末だけに保存しています。共同管理には主催者の専用管理リンクで入り、右上の「共有」を開いてください。</p><p>主催者は専用ファイル「manor-links.html」から管理画面を開けます。以前の記録は共有先が空のときにコピーできます。</p>`);

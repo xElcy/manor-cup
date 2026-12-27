@@ -2,6 +2,34 @@ const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {result, emptySet, half} = require("./score.js");
 const match = (bo,...pairs) => ({bo, sets:pairs.map(halves=>({...emptySet(),halves}))});
+test("吊り数は脱落人数を超えてもよい。空欄と0回を区別し陣営交代と延長を反映",()=>{
+ const m=match(1,[6,-1]);
+ m.rules={scoring:"chairs",chairValue:2};
+ assert.deepEqual(result(m).total,[0,12]);
+ m.sets[0].halves[1]=0;
+ assert.equal(result(m).winner,1);
+ m.sets[0].first=1;
+ assert.equal(result(m).winner,0);
+ m.sets[0].halves[1]=6;
+ assert(result(m).extra);
+ m.sets.push({...emptySet(),halves:[0,1]});
+ assert.deepEqual(result(m).total,[14,12]);
+ m.sets[1].halves[0]=1.5;
+ assert.throws(()=>result(m),/吊り数/);
+});
+test("陣営別とハンターの脱落人数のみ",()=>{
+ const m=match(1,[4,1]);
+ m.rules={points:[0,0,0,0,0],hunterPoints:[0,1,2,3,4]};
+ assert.deepEqual(result(m).total,[3,0]);
+ m.rules.points=[0,2,4,6,8];
+ assert.deepEqual(result(m).total,[11,2]);
+});
+test("直接入力は両陣営の数値を要求しチーム順で合算",()=>{
+ const m=match(1,[13,0]);m.rules={scoring:"direct"};
+ assert.throws(()=>result(m),/両陣営/);
+ m.sets[0].hunterScores=[2,9];
+ assert.deepEqual(result(m).total,[22,2]);
+});
 test("全脱出人数と陣営交代",()=>{
  const points=[[0,5],[1,3],[2,2],[3,1],[5,0]];
  points.forEach((p,n)=>{

@@ -52,7 +52,7 @@ function editor(rules){
    <button type="button" data-tab="2" class="shortcut">セットごとのBAN数と順番 ${icon("right",14)}</button>
    <button type="button" data-tab="4" class="shortcut">再使用の制限をセットごとに設定 ${icon("right",14)}</button>`:
    '<p>結果のみ入力ではBAN・PICKの制限は適用されません。</p>')+
-   `<button type="button" data-tab="3" class="shortcut">配点　${rules.points.join(" ・ ")} ${icon("right",14)}</button>`;
+   `<button type="button" data-tab="3" class="shortcut">配点　${esc(Score.label(rules))} ${icon("right",14)}</button>`;
  }
  function preban(){
   const names=rules.blocked[role];
@@ -127,16 +127,27 @@ function editor(rules){
    }).join("")}</div>`;
  }
  function scoring(){
-  return `<p>サバイバーは脱出人数、ハンターは脱落人数に対応する点を獲得します。各点数は直接変更できます。</p>
-   <div class="ruleTypes"><button type="button" data-score="5">大会式　0・1・2・3・5</button><button type="button" data-score="4">人数式　0・1・2・3・4</button></div>
-   <div class="scoreFields">${rules.points.map((n,i)=>`<label>${i}人<input type="number" inputmode="numeric" required min="0" max="999" step="1" data-pt="${i}" value="${Number.isFinite(n)?n:""}"></label>`).join("")}</div>
-   <h4>脱出人数ごとの得点</h4><div id="scaleTable"></div>`;
+  const choices=[["5","大会式","0・1・2・3・5"],["4","人数式","0・1・2・3・4"],["split","陣営別","それぞれ自由に配点"],
+   ["chairs","吊り数のみ","ハンターの吊った回数"],["eliminations","脱落人数のみ","脱落させた人数"],["direct","直接入力","両陣営の点数を指定"]];
+  const picker='<h4>得点の決め方</h4><div class="ruleTypes scoringModes">'+choices.map(([id,title,hint])=>
+   `<button type="button" data-score="${id}">${title}<small>${hint}</small></button>`).join("")+'</div>';
+  if(rules.scoring==="direct")return picker+'<p>前半・後半ごとにサバイバーとハンターの得点を管理画面で入力します。各陣営 0〜999 点。映像から得点は登録しません。</p>';
+  if(rules.scoring==="chairs")return picker+`<p>同じ人を2回吊ったら2回と数えます。管理画面で各ハンターの合計回数を入力します。脱出人数からの自動登録は行いません。</p>
+    <label class="ruleLine"><strong>吊り1回あたりの点数</strong><input type="number" inputmode="numeric" data-chair required min="1" max="99" value="${Number.isInteger(rules.chairValue)?rules.chairValue:""}"></label>
+    <p class="scoreExample" id="chairExample"></p>`;
+  const fields=(key,title)=>`<h4>${title}</h4><div class="scoreFields">${rules[key].map((n,i)=>`<label>${i}人<input type="number" inputmode="numeric" required min="0" max="999" step="1" aria-label="${title} ${i}人" data-scale="${key}" data-pt="${i}" value="${Number.isFinite(n)?n:""}"></label>`).join("")}</div>`;
+  const split=!!rules.hunterPoints;
+  return picker+(split?(rules.scoring==="eliminations"?'<p>サバイバーは常に0点です。脱落した人数に応じてハンターだけに加点します。</p>':fields("points","サバイバーの脱出人数"))+fields("hunterPoints","ハンターが脱落させた人数"):
+   fields("points","共通配点（脱出人数・脱落人数）"))+'<h4>脱出人数ごとの得点</h4><div id="scaleTable"></div>';
  }
  function preview(){
   if(tab===1)selectedList();
   if(tab===3){
-   $("#scaleTable").innerHTML=scoreTable(rules.points.map(x=>Number.isFinite(x)?x:"–"));
-   for(const b of area.querySelectorAll("[data-score]"))b.setAttribute("aria-pressed",String(rules.points.join()===("0,1,2,3,"+b.dataset.score)));
+   if($("#scaleTable"))$("#scaleTable").innerHTML=scoreTable(rules);
+   if($("#chairExample"))$("#chairExample").textContent=Number.isInteger(rules.chairValue)&&rules.chairValue>0&&rules.chairValue<=99?
+    "例　5回吊ると、ハンター "+5*rules.chairValue+" 点 ／ サバイバー 0 点":"";
+   const selected=rules.scoring||(rules.points.join()==="0,1,2,3,4"?"4":rules.points.join()==="0,1,2,3,5"?"5":"");
+   for(const b of area.querySelectorAll("[data-score]"))b.setAttribute("aria-pressed",String(selected===b.dataset.score));
   }
  }
  function redraw(){refresh();preview();}
@@ -149,8 +160,9 @@ function editor(rules){
    const q=el.value.trim().toLowerCase();
    for(const b of area.querySelectorAll("[data-ban]"))b.hidden=!b.dataset.ban.toLowerCase().includes(q);
   }
-  if(el.hasAttribute("data-pt")){
-   rules.points[Number(el.dataset.pt)]=el.valueAsNumber;
+  if(el.hasAttribute("data-pt")||el.hasAttribute("data-chair")){
+   if(el.hasAttribute("data-chair"))rules.chairValue=el.valueAsNumber;
+   else rules[el.dataset.scale][Number(el.dataset.pt)]=el.valueAsNumber;
    check();preview();
   }
  });
@@ -235,12 +247,31 @@ function editor(rules){
   }else if("copy" in data){
    for(let i=1;i<=bo();i++)rules.rounds[i===bo()?9:i]=structuredClone(rules.rounds[0]);
    redraw();
-  }else if("score" in data){rules.points=[0,1,2,3,Number(data.score)];redraw();}
+  }else if("score" in data){
+   const mode=data.score;
+   if(b.getAttribute("aria-pressed")==="true"&&!["4","5"].includes(mode))return;
+   const sv=rules.points.map((v,i)=>Number.isInteger(v)&&v>=0&&v<=999?v:Score.points[i]);
+   const hu=rules.hunterPoints?.map((v,i)=>Number.isInteger(v)&&v>=0&&v<=999?v:sv[i])||sv;
+   clearScoring();
+   if(mode==="4"||mode==="5")rules.points=[0,1,2,3,Number(mode)];
+   else{
+    rules.scoring=mode;
+    rules.points=sv;
+    if(mode==="chairs")rules.chairValue=1;
+    if(mode==="split")rules.hunterPoints=[...hu];
+    if(mode==="eliminations"){rules.points=[0,0,0,0,0];rules.hunterPoints=[0,1,2,3,4];}
+   }
+   redraw();
+  }
   else if("resetRules" in data){
+   clearScoring();
    Object.assign(rules,Draft.base());
    openRow=-1;redraw();
   }
  });
+ function clearScoring(){
+  delete rules.scoring;delete rules.chairValue;delete rules.hunterPoints;
+ }
  redraw();
 }
 function setupForm(mode="new"){
@@ -296,8 +327,10 @@ function setupForm(mode="new"){
  if(!locked){editor(config);bindOpening(["チームA","チームB"]);}
  if(!defaults)Lineup.bind("t",edit);
 }
-function scoreTable(points){
- return `<table>${[["脱出人数","0人","1人","2人","3人","4人"],["サバイバー",...points],["ハンター",...points.slice().reverse()]].map(row=>"<tr>"+row.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join("")}</table>`;
+function scoreTable(cfg){
+ if(Score.manual(cfg))return "<p>"+(cfg.scoring==="chairs"?"ハンターのみ加点。吊り1回につき "+esc(cfg.chairValue)+" 点。同じ人を複数回吊った場合も回数に含めます。サバイバーは0点です。":"前半・後半ごとに運営が両陣営の得点を直接入力します。")+"</p>";
+ const show=v=>Number.isFinite(v)?v:"–";
+ return `<table>${[["脱出人数","0人","1人","2人","3人","4人"],["サバイバー",...cfg.points.map(show)],["ハンター",...(cfg.hunterPoints||cfg.points).map(show).reverse()]].map(row=>"<tr>"+row.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join("")}</table>`;
 }
 function rules(){
  const m=current(), target=m||state.preset||{bo:3,bp:true};
@@ -307,7 +340,7 @@ function rules(){
  ${admin&&m?button("editMatch","対戦設定","text"):""}</div>
  <h3>前後半の配点</h3>
  <p>前後半で陣営を交代し、合計得点の高いチームがセットを獲得します。同点なら引き分けです。</p>
- ${scoreTable(cfg.points)}
+ ${scoreTable(cfg)}
  <h3>対戦の勝敗</h3><p>BO${target.bo}は${(target.bo+1)/2}セット先取です。規定セット終了時は勝利セット数、合計得点の順で比較します。どちらも同じ場合は延長戦の前後半を行い、それでも同点なら運営が勝者を決定します。</p>
  ${target.bp?draftRules(cfg,target.bo,target):"<h3>結果のみ入力</h3><p>BAN・PICKの制限はありません。</p>"}</section>`;
 }

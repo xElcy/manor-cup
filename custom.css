@@ -67,6 +67,23 @@ dialog:has(.editTabs) button:disabled{cursor:not-allowed}
 .moveRow button{border:1px solid var(--line);width:40px;border-radius:3px;font-size:18px}
 .scoreFields{margin:20px 0}
 .scoreFields input{text-align:center;padding:6px 1px}
+.scoringModes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,45%),1fr));margin:12px 0 18px}
+.scoringModes button{min-height:68px;line-height:1.5}
+.scoringModes small{display:block;font-size:11px;font-weight:400}
+.ruleLine input[data-chair]{width:85px;text-align:center}
+.scoreExample{color:var(--gold);text-align:center;background:#231f1b;padding:10px;border-radius:5px}
+.scoreExample:empty{display:none}
+.chairEntry{display:flex;align-items:end;gap:10px;margin:12px 0}
+.chairEntry input{max-width:115px;text-align:center}
+.chairEntry button{min-width:42px;padding:9px}
+.total.wideScore span{width:auto;min-width:3ch}
+@media(max-width:780px){
+ .total.wideScore{display:grid;grid-template-columns:1fr 1fr;gap:0}
+ .total.wideScore small{grid-row:1;grid-column:1/-1}
+ .total.wideScore span{font-size:clamp(12px,3.5vw,16px)}
+ .chairEntry{gap:6px}
+ .chairEntry .text{font-size:12px;padding:8px 1px}
+}
 #scaleTable{overflow:auto}
 #scaleTable td:first-child,.ruleCaption{color:var(--gold)}
 .ruleCaption{justify-content:space-between;flex-wrap:wrap}

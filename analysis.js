@@ -578,7 +578,7 @@ const Analysis=(()=>{
  function settings(){
   dialog("BAN・PICK 映像解析",'<label class="scanToggle"><input type="checkbox" id="autoScan" '+(auto?"checked":"")+'> 観戦映像を自動で読む</label>'+
    (studio()?'<label class="scanToggle"><input id="syncScan" type="checkbox" '+(sharing?'checked':'')+'> 管理・観戦画面に自動登録</label>'+
-    '<p>最新の対戦が対象です。安定したBAN、確定したPICK、4人の脱出状況から計算した得点を共有します。結果登録後は次の前後半・セットへ進みます。解析を担当するPCだけでオンにしてください。</p><div class="readSummary" id="readSync" role="status"></div>':
+    '<p>最新の対戦が対象です。BAN・PICKを共有します。'+(Score.manual(frame?.m?.rules)?'この配点では結果を管理画面で入力してください。':'4人の脱出状況から得点を共有します。')+'結果登録後は次の前後半・セットへ進みます。解析を担当するPCだけでオンにしてください。</p><div class="readSummary" id="readSync" role="status"></div>':
     '<p class="readSummary">閲覧専用です。大会に自動登録するには管理画面の「配信・同期」から開いてください。</p>')+
    '<p>「自動」ではエリア選択を専用マップで映し、ロード中に編成と人格を紹介します。試合後は結果から次戦予告に切り替わります。数字キーで 4 編成紹介 ／ 2 試合 ／ 1 自動。</p>'+
    '<button id="resumeScan" class="gold" '+(freeze?"":"hidden")+'>取り消し後の読み取りを再開</button>'+
@@ -640,7 +640,7 @@ const Analysis=(()=>{
    body.innerHTML='<div class="analysisTools"><select id="pickReport" aria-label="分析する画像">'+reports.map((o,i)=>'<option value="'+i+'" '+(i===j?"selected":"")+'>'+pad(i+1)+'　'+(o.kind==="summary"?"試合結果":"詳細データ")+'</option>').join("")+'</select><button class="outline" id="exportStats">CSVを保存</button><button class="text" id="deleteStats">この記録を削除</button></div>'+
     '<div class="readSummary" id="reportMetrics"></div><div class="readTable">'+table+'</table></div>'+
     '<p>空欄は要確認です。「-」は画面の横線を表し、0と区別します。表示順はこの画像内の順番です。手動で読み込んだ画像は自動登録されません。</p>'+
-    (summary&&studio()&&frame.m&&!frame.done&&!frame.judge&&data.id===context?
+    (summary&&studio()&&frame.m&&!Score.manual(frame.m.rules)&&!frame.done&&!frame.judge&&data.id===context?
      '<button class="gold" id="registerScore">'+setName(frame.m,frame.i)+' '+sides[frame.k]+' の脱出人数を登録</button><p id="scoreMessage" role="status"></p>':"")+
     '<details><summary>元画像を確認する</summary></details>';
    body.querySelector("details").append(data.preview);
@@ -649,9 +649,11 @@ const Analysis=(()=>{
     let text;
     if(summary){
      const n=players.filter(row=>row[0]==="脱出").length;
-     const scale=frame?.m?.rules?.points;
-     const score=scale||Score.points;
-     text=players.every(row=>row[0])?n+"人脱出 ・ "+(4-n)+"人脱落　サバイバー "+score[n]+" 対 "+score[4-n]+" ハンター"+(scale?"（現在の配点）":"（標準配点）"):"脱出状況を確認してください";
+     const rules=frame?.m?.rules;
+     const score=Score.manual(rules)?null:Score.half({first:0,halves:[n]},0,rules);
+     text=players.every(row=>row[0])?n+"人脱出 ・ "+(4-n)+"人脱落　"+(score?
+      "サバイバー "+score[0]+" 対 "+score[1]+" ハンター"+(rules?"（現在の配点）":"（標準配点）"):
+      Score.label(rules)+"　管理画面で結果を入力してください"):"脱出状況を確認してください";
      if(players.every(row=>/^\d+$/.test(row[1])))text+="　／　サバイバー最高 "+Math.max(...players.map(row=>+row[1]))+" 点";
     }else{
      const total=(k,suffix)=>{

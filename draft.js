@@ -57,7 +57,9 @@ const Draft = (() => {
   const mapBans=(rules,i,bo)=>rules.mapBan?round(rules,i,bo).map:0;
   function validate(rules,bo,bp=true){
     const uint=v=>Number.isSafeInteger(v)&&v>=0;
-    if(rules.points.length!==5 || rules.points.some(v=>!uint(v)||v>999))throw Error("配点は0〜999の整数で入力してください。");
+    const scale=a=>Array.isArray(a)&&a.length===5&&a.every(v=>uint(v)&&v<=999);
+    if(!scale(rules.points)||rules.hunterPoints!==undefined&&!scale(rules.hunterPoints))throw Error("配点は0〜999の整数で入力してください。");
+    if(rules.scoring==="chairs"&&(!uint(rules.chairValue)||rules.chairValue<1||rules.chairValue>99))throw Error("吊り1回の配点は1〜99の整数で入力してください。");
     if(!bp)return;
     const available=role=>Catalog[role].length-rules.blocked[role].length;
     for(let i=0;i<=bo;i++){

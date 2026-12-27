@@ -92,8 +92,10 @@ const ResultsImage=(()=>{
      const x=cols[k+2];
      score(vals,x,y+(vals?41:61),39,43);
      if(vals){
-      const t=Number(set.first!==k);
-      write((t?"B":"A")+"  "+set.halves[k]+"人脱出",x,y+91,23,teamColor[t]);
+      const chairs=m.rules?.scoring==="chairs",direct=m.rules?.scoring==="direct";
+      const t=Number(set.first!==k)^Number(chairs);
+      const label=chairs?set.halves[k]+"回吊り":set.halves[k]+"人脱出";
+      write(direct?"直接入力":(t?"B":"A")+"  "+label,x,y+91,23,direct?dim:teamColor[t]);
      }
     });
     score(has?row.pts:null,cols[4],y+41,42,45);
@@ -103,7 +105,7 @@ const ResultsImage=(()=>{
     line(y+124);
    });
   }
-  const footer=all?"中央は勝利セット数　／　下段は合計得点":"得点は左が A、右が B　／　脱出人数はサバイバー側";
+  const footer=all?"中央は勝利セット数　／　下段は合計得点":"得点は左が A、右が B　／　"+(Score.manual(m.rules)?Score.label(m.rules):"脱出人数はサバイバー側");
   write(footer,66,H-53,23,dim,"left",880,sans,false);
   write("荘園記録室",1134,H-53,23,gold,"right",200,serif);
   c.strokeStyle="#ab8e61";c.lineWidth=2;c.strokeRect(18,18,W-36,H-36);

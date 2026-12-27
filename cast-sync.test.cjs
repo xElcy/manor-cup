@@ -13,6 +13,16 @@ function match(){
  return m;
 }
 const input={map:"罪の森",picks:["気象学者","幸運児","一等航海士","呪術師","心の獣"],bans:[["野人","骨董商","弓使い","航空エンジニア"],[]]};
+test("吊り数・直接入力では脱出人数の登録を止めてPICKだけ同期する",()=>{
+ for(const scoring of ["chairs","direct"]){
+  const m=match();Object.assign(m.rules,{scoring,chairValue:1});
+  const read=plan(m,0,0,input,4);
+  assert(read.changed&&!read.scored);
+  assert.equal(m.sets[0].draft.at(-1),"心の獣");
+  assert.deepEqual(m.sets[0].halves,[-1,-1]);
+  assert(!m.sets[0].readScore);
+ }
+});
 test("自動登録したPICKだけを読み直す。禁止キャラと手動変更は保護する",()=>{
  for(const bp of [true,false]){
   const m=match();m.bp=bp;

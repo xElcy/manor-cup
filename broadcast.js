@@ -278,9 +278,10 @@ const Broadcast=(()=>{
  }
  function results(data,f){
   const {m,total,wins,rows,done,winner}=f;
+  const rate=m?.rules?.scoring==="chairs"?m.rules.chairValue:null;
   const team=t=>`<div class="onResultTeam club${t}"><strong>${done?(winner===t?"WIN":"LOSE"):""}</strong>
     <b class="${smaller(m?.teams[t],7)}">${line(m?.teams[t]||"―",16)}</b>
-    <span>${wins[t]} セット獲得</span><strong class="${smaller(total[t],3)}">${total[t]}</strong><small>合計ポイント</small></div>`;
+    <span>${wins[t]} セット獲得</span><strong class="${smaller(total[t],3)}">${total[t]}</strong><small>${rate?`吊り ${total[t]/rate} 回 × ${Number(rate)} 点`:"合計ポイント"}</small></div>`;
   const played=rows.filter(row=>row.status==="終了"||row.status==="進行中");
   return `<div class="onResults"><div class="onHeading">${done?"試合結果":f.awaitingScore?"試合成績　集計中":f.returning?"試合成績":"途中経過"} <small>${line(data.title,26)}　 /　 MATCH ${pad(data.matches.length)}</small></div>
    ${team(0)}<div class="onList ${played.length>4?"long":""}">

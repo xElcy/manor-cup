@@ -2,11 +2,33 @@
 const Score = (() => {
   const points = [0, 1, 2, 3, 5];
   const emptySet = (map = "") => ({map, first: 0, halves: [-1, -1]});
-  function half(set, i, scale=points) {
+  const manual = rules => ["chairs","direct"].includes(rules?.scoring);
+  function label(rules) {
+    if (rules?.scoring === "chairs") return "ハンターの吊り数のみ（1回"+rules.chairValue+"点）";
+    if (rules?.scoring === "direct") return "得点を直接入力";
+    if (rules?.hunterPoints) return rules.points.every(n=>n===0)?"脱落人数のみ（ハンターに加点）":"陣営別の配点";
+    return (rules?.points||points).join("・")+" 点";
+  }
+  // halves stores the primary input for each half. -1 is always unplayed,
+  // including when a hunter can finish with zero chairs or zero points.
+  function half(set, i, rules) {
     const n = set.halves[i];
     if (n === -1) return null;
-    if (!Number.isInteger(n) || n < 0 || n > 4) throw Error("脱出人数は0〜4人です。");
-    const scores = [scale[n], scale[4-n]];
+    const valid=(x,max)=>Number.isInteger(x)&&x>=0&&x<=max;
+    let scores;
+    if (rules?.scoring === "chairs") {
+      if (!valid(n,99)) throw Error("吊り数は0〜99回の整数で入力してください。");
+      if (!valid(rules.chairValue,99)||!rules.chairValue) throw Error("吊り1回の配点は1〜99点です。");
+      scores=[0,n*rules.chairValue];
+    } else if (rules?.scoring === "direct") {
+      const hunter=set.hunterScores?.[i];
+      if (!valid(n,999)||!valid(hunter,999)) throw Error("両陣営の得点を0〜999の整数で入力してください。");
+      scores=[n,hunter];
+    } else {
+      if (!valid(n,4)) throw Error("脱出人数は0〜4人です。");
+      const scale=Array.isArray(rules)?rules:rules?.points||points;
+      scores=[scale[n],(rules?.hunterPoints||scale)[4-n]];
+    }
     return set.first === i ? scores : scores.reverse();
   }
   function result(m) {
@@ -15,7 +37,7 @@ const Score = (() => {
     let winner = -1, next = -1, extra = false, judge = false, started = false, reason = "";
     for (let i = 0; i < m.bo + Number(extra); i++) {
       const s = m.sets[i] || emptySet();
-      const halves = [half(s,0,m.rules?.points),half(s,1,m.rules?.points)], active = halves.some(Boolean), complete = halves.every(Boolean);
+      const halves = [half(s,0,m.rules),half(s,1,m.rules)], active = halves.some(Boolean), complete = halves.every(Boolean);
       if (active && (winner !== -1 || next !== -1))
         throw Error("後のセットに結果があります。後のセットから順に記録を取り消してください。");
       if (halves[1] && !halves[0]) throw Error("先に前半の結果を入力してください。");
@@ -45,6 +67,6 @@ const Score = (() => {
     return {rows, total, wins, done, winner, next, extra, judge, reason,
       status: done ? "終了" : judge ? "判定待ち" : extra ? "延長戦" : started ? "進行中" : "開始前"};
   }
-  return {points, emptySet, half, result};
+  return {points, emptySet, half, result, manual, label};
 })();
 if (typeof module !== "undefined") module.exports = Score;

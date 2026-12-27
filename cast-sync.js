@@ -78,7 +78,10 @@ const CastSync=(()=>{
    }
    if(changed){s.details??=[null,null];s.details[k]=d;}
   }
-  if(Number.isInteger(escapes)&&escapes>=0&&escapes<=4){
+  if(escapes!==null&&Score.manual(m.rules)){
+   // Escapes contain no evidence of repeat chairs or manually awarded points.
+   reason="管理画面で"+(m.rules.scoring==="chairs"?"吊り数":"得点")+"の入力待ち";
+  }else if(Number.isInteger(escapes)&&escapes>=0&&escapes<=4){
    const outs=s.details?.[k]?.players.map(x=>x.out)||[];
    if(outs.filter(x=>x==="脱出").length>escapes||outs.filter(x=>x==="脱落").length>4-escapes)reason="個人結果と不一致";
    if(reason){

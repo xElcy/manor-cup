@@ -37,7 +37,8 @@ const Score = (() => {
     let winner = -1, next = -1, extra = false, judge = false, started = false, reason = "";
     for (let i = 0; i < m.bo + Number(extra); i++) {
       const s = m.sets[i] || emptySet();
-      const halves = [half(s,0,m.rules),half(s,1,m.rules)], active = halves.some(Boolean), complete = halves.every(Boolean);
+      if(m.fixed&&(s.first!==0||s.halves[1]!==-1))throw Error("固定戦は陣営交代なしで1試合ずつ記録します。");
+      const halves = m.fixed?[half(s,0,m.rules)]:[half(s,0,m.rules),half(s,1,m.rules)], active = halves.some(Boolean), complete = halves.every(Boolean);
       if (active && (winner !== -1 || next !== -1))
         throw Error("後のセットに結果があります。後のセットから順に記録を取り消してください。");
       if (halves[1] && !halves[0]) throw Error("先に前半の結果を入力してください。");
@@ -48,6 +49,10 @@ const Score = (() => {
       for (const t of [0,1]) {
         total[t] += pts[t];
         if (complete && pts[t] > pts[1-t]) wins[t]++;
+      }
+      if(m.fixed){
+        rows[i].cumulative=total.slice();
+        continue;
       }
       if (!complete) continue;
       if (wins.includes(limit) || i >= m.bo-1) {
@@ -63,10 +68,22 @@ const Score = (() => {
       }
     }
     if (!extra && m.sets[m.bo]?.halves.some(n => n >= 0)) throw Error("延長戦の結果を先に取り消してください。");
-    const done = winner >= 0;
+    if(m.fixed&&next<0){
+      if(m.goal){
+        const hit=total[m.goalTeam]>=m.goal;
+        winner=hit?m.goalTeam:1-m.goalTeam;
+        reason=goalLabel(m)+(hit?" 達成":" 未達");
+      }else{
+        winner=total[0]===total[1]?-1:Number(total[1]>total[0]);
+        reason="合計得点";
+      }
+    }
+    const done = winner >= 0 || !!m.fixed&&next<0;
     return {rows, total, wins, done, winner, next, extra, judge, reason,
-      status: done ? "終了" : judge ? "判定待ち" : extra ? "延長戦" : started ? "進行中" : "開始前"};
+      status: done ? winner<0?"引き分け":"終了" : judge ? "判定待ち" : extra ? "延長戦" : started ? "進行中" : "開始前"};
   }
-  return {points, emptySet, half, result, manual, label};
+  const goalLabel=m=>m.goal?(m.goalTeam?"ハンター":"サバイバー")+"目標 "+Number(m.goal)+"点":"合計得点で勝負";
+  const format=m=>m.fixed?"固定戦・全"+m.bo+"試合":"BO"+m.bo;
+  return {points, emptySet, half, result, manual, label, goalLabel, format};
 })();
 if (typeof module !== "undefined") module.exports = Score;

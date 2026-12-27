@@ -94,6 +94,7 @@ const CastSync=(()=>{
     changed=true;
    }
   }
+  if(changed)delete s.autoSeats;
   return {changed,reason,scored:s.halves[k]>=0};
  }
  return {plan,count};

@@ -27,7 +27,7 @@ const Spawn=(()=>{
    if(el.last!==markup){el.innerHTML=markup;el.last=markup;}
   };
   const team=(id,role)=>`<div class="spTeam club${id}"><small>${role}</small><b>${line(f.m?.teams[id]||"―",12)}</b></div>`;
-  set(".spTitle",team(hu,"HUNTER")+`<div><small>SET ${String(f.i+1).padStart(2,"0")}　${f.k?"後半":"前半"}　 /　エリア選択</small><b>${line(f.map||"スポーン位置",14)}</b></div>`+team(sv,"SURVIVORS"));
+  set(".spTitle",team(hu,"HUNTER")+`<div><small>${f.m?.fixed?stageName(f.m,f.i,0):"SET "+String(f.i+1).padStart(2,"0")+"　"+(f.k?"後半":"前半")}　 /　エリア選択</small><b>${line(f.map||"スポーン位置",14)}</b></div>`+team(sv,"SURVIVORS"));
   function card(p,j,ready){
    const hunter=j===4;
    return `<div class="spCard club${hunter?hu:sv}">

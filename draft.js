@@ -55,15 +55,15 @@ const Draft = (() => {
     rules[key]="custom";
   }
   const mapBans=(rules,i,bo)=>rules.mapBan?round(rules,i,bo).map:0;
-  function validate(rules,bo,bp=true){
+  function validate(rules,bo,bp=true,fixed=false){
     const uint=v=>Number.isSafeInteger(v)&&v>=0;
     const scale=a=>Array.isArray(a)&&a.length===5&&a.every(v=>uint(v)&&v<=999);
     if(!scale(rules.points)||rules.hunterPoints!==undefined&&!scale(rules.hunterPoints))throw Error("配点は0〜999の整数で入力してください。");
     if(rules.scoring==="chairs"&&(!uint(rules.chairValue)||rules.chairValue<1||rules.chairValue>99))throw Error("吊り1回の配点は1〜99の整数で入力してください。");
     if(!bp)return;
     const available=role=>Catalog[role].length-rules.blocked[role].length;
-    for(let i=0;i<=bo;i++){
-      const name=i===bo?"延長戦":"第"+(i+1)+"セット";
+    for(let i=0;i<bo+Number(!fixed);i++){
+      const name=i===bo?"延長戦":"第"+(i+1)+(fixed?"試合":"セット");
       const r=round(rules,i,bo);
       const prev=sources(rules,"global",i,bo).length;
       for(const [key,label,picks,used] of [
@@ -93,7 +93,7 @@ const Draft = (() => {
     const s=m.sets[i]??={map:"",first:0,halves:[-1,-1]};
     if(s.draft?.length||s.halves.some(n=>n>=0))throw Error("このセットの選択はすでに始まっています。");
     s.opening=team;
-    if(sidePlan===null)delete s.sidePlan;
+    if(m.fixed||sidePlan===null)delete s.sidePlan;
     else s.sidePlan=sidePlan;
   }
   function read(m,i) {
@@ -103,19 +103,19 @@ const Draft = (() => {
     const steps=[
       ...stage("map","BAN",bans,1-mapTeam),
       ...stage("map","PICK",1,mapTeam),
-      ...stage("side","陣営選択",1,1-mapTeam)
+      ...stage("side","陣営選択",m.fixed?0:1,1-mapTeam)
     ];
-    const first=log[bans+1], map=log[bans];
+    const first=m.fixed?0:log[bans+1], map=log[bans];
     const phases=groups(order(r));
-    for(let k=0;k<2;k++){
+    for(let k=0;k<(m.fixed?1:2);k++){
       const sv=k?1-first:first, hu=1-sv;
       for(const part of phases){
         const actor=(part.role==="survivor")===(part.action==="PICK")?sv:hu;
         steps.push(...stage(part.role,part.action,part.count,actor,k));
       }
     }
-    const k=s.halves?.[0]>=0?1:0;
-    const end=k===0?steps.findIndex(x=>x.k===1):steps.length;
+    const k=!m.fixed&&s.halves?.[0]>=0?1:0;
+    const end=!m.fixed&&k===0?steps.findIndex(x=>x.k===1):steps.length;
     const start=k?steps.findIndex(x=>x.k===1):0;
     const next=log.length<end ? steps[log.length] : null;
     const entries=log.map((value,j)=>({...steps[j],value}));
@@ -140,7 +140,7 @@ const Draft = (() => {
   }
   function apply(m,i,value,undo=false){
     const b=read(m,i), s=m.sets[i]??={map:"",first:0,halves:[-1,-1]};
-    if(s.halves[1]>=0)throw Error("完了したセットです。");
+    if(s.halves[m.fixed?0:1]>=0)throw Error("結果が確定しています。");
     const log=s.draft??=[];
     if(undo){
       if(log.length<=b.start)throw Error("前の試合は確定済みです。");
@@ -153,8 +153,9 @@ const Draft = (() => {
         throw Error("この選択はできません。");
       log.push(value);
       // Record the preselected side as a normal step so it can be undone independently.
-      if(n.role==="map"&&n.action==="PICK"&&[0,1].includes(s.sidePlan))log.push(s.sidePlan);
+      if(!m.fixed&&n.role==="map"&&n.action==="PICK"&&[0,1].includes(s.sidePlan))log.push(s.sidePlan);
     }
+    delete s.autoSeats;
     const a=read(m,i);
     s.map=a.map||"";
     s.first=a.first??0;

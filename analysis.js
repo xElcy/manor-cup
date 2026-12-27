@@ -61,7 +61,7 @@ const Analysis=(()=>{
     expected=decisions(copy,i,k);
     const before=recorded;
     formBase=state;
-    await commit(d=>{d.matches[d.matches.length-1]=copy;},"");
+    await commit(d=>{if(copy.fixed&&result.scored)Lineup.prepare(d,copy,i+1);d.matches[d.matches.length-1]=copy;},"");
     if(context===id&&expected===recorded)for(let j=0;j<5;j++){
      const name=expected["p"+j];
      if(name&&name!==before?.["p"+j]&&name===reading.picks[j]&&!overrides["p"+j])owned[j]=name;
@@ -69,7 +69,7 @@ const Analysis=(()=>{
    }
    if(id!==context&&!result.scored)return;
    snapshot=key;
-   if(result.scored)status(sides[k]+"　"+escapes+"人脱出を登録しました");
+   if(result.scored)status(gameParts(m)[k]+"　"+escapes+"人脱出を登録しました");
    else status(result.reason?(result.reason.includes("待ち")?"同期中　":"要確認　")+result.reason:"管理・観戦画面に同期済み");
   }catch(err){status("要確認　"+err.message);}
   finally{writePending=false;expected=null;}
@@ -578,7 +578,7 @@ const Analysis=(()=>{
  function settings(){
   dialog("BAN・PICK 映像解析",'<label class="scanToggle"><input type="checkbox" id="autoScan" '+(auto?"checked":"")+'> 観戦映像を自動で読む</label>'+
    (studio()?'<label class="scanToggle"><input id="syncScan" type="checkbox" '+(sharing?'checked':'')+'> 管理・観戦画面に自動登録</label>'+
-    '<p>最新の対戦が対象です。BAN・PICKを共有します。'+(Score.manual(frame?.m?.rules)?'この配点では結果を管理画面で入力してください。':'4人の脱出状況から得点を共有します。')+'結果登録後は次の前後半・セットへ進みます。解析を担当するPCだけでオンにしてください。</p><div class="readSummary" id="readSync" role="status"></div>':
+    '<p>最新の対戦が対象です。BAN・PICKを共有します。'+(Score.manual(frame?.m?.rules)?'この配点では結果を管理画面で入力してください。':'4人の脱出状況から得点を共有します。')+'結果登録後は次の試合へ進みます。解析を担当するPCだけでオンにしてください。</p><div class="readSummary" id="readSync" role="status"></div>':
     '<p class="readSummary">閲覧専用です。大会に自動登録するには管理画面の「配信・同期」から開いてください。</p>')+
    '<p>「自動」ではエリア選択を専用マップで映し、ロード中に編成と人格を紹介します。試合後は結果から次戦予告に切り替わります。数字キーで 4 編成紹介 ／ 2 試合 ／ 1 自動。</p>'+
    '<button id="resumeScan" class="gold" '+(freeze?"":"hidden")+'>取り消し後の読み取りを再開</button>'+
@@ -641,7 +641,7 @@ const Analysis=(()=>{
     '<div class="readSummary" id="reportMetrics"></div><div class="readTable">'+table+'</table></div>'+
     '<p>空欄は要確認です。「-」は画面の横線を表し、0と区別します。表示順はこの画像内の順番です。手動で読み込んだ画像は自動登録されません。</p>'+
     (summary&&studio()&&frame.m&&!Score.manual(frame.m.rules)&&!frame.done&&!frame.judge&&data.id===context?
-     '<button class="gold" id="registerScore">'+setName(frame.m,frame.i)+' '+sides[frame.k]+' の脱出人数を登録</button><p id="scoreMessage" role="status"></p>':"")+
+     '<button class="gold" id="registerScore">'+stageName(frame.m,frame.i,frame.k)+' の脱出人数を登録</button><p id="scoreMessage" role="status"></p>':"")+
     '<details><summary>元画像を確認する</summary></details>';
    body.querySelector("details").append(data.preview);
    function calculate(){

@@ -73,6 +73,19 @@ dialog:has(.editTabs) button:disabled{cursor:not-allowed}
 .ruleLine input[data-chair]{width:85px;text-align:center}
 .scoreExample{color:var(--gold);text-align:center;background:#231f1b;padding:10px;border-radius:5px}
 .scoreExample:empty{display:none}
+#fixedOptions{padding:4px 14px 10px;margin:12px 0;border-left:3px solid var(--gold);background:#23202a}
+#matchFields [hidden]{display:none!important}
+.seriesProgress{font-size:13px;color:var(--gold);text-align:center;align-self:center}
+.seriesTarget{gap:6px 16px;font-size:14px}
+.seriesTarget progress{flex-basis:100%;height:7px;accent-color:var(--gold)}
+.seriesTarget strong{color:#fff6e5}
+.seriesTarget+.past{padding:8px;font-size:12px;border-top:none}
+.seriesLines .breakdown{grid-template-columns:1.8fr 1fr 1fr}
+.score.fixedTotal{font-size:clamp(36px,5vw,65px)}
+.fixedTotal span{width:auto;min-width:1ch}
+.score.fixedTotal.large{font-size:clamp(17px,3vw,34px)}
+@media(max-width:780px){.score.fixedTotal{font-size:clamp(21px,5vw,38px)}.seriesProgress{font-size:11px}}
+@media(max-width:480px){#fixedOptions .pair{grid-template-columns:1fr}.score.fixedTotal.large{display:flex;flex-direction:column;gap:0}.score.fixedTotal.large i{display:none}}
 .chairEntry{display:flex;align-items:end;gap:10px;margin:12px 0}
 .chairEntry input{max-width:115px;text-align:center}
 .chairEntry button{min-width:42px;padding:9px}

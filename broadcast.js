@@ -23,7 +23,7 @@ const Broadcast=(()=>{
   if(!m)return {i:0,k:0,sv:null,players:[],bans:[[],[]],maps:[],phase:"対戦開始待ち",last:"",wins:[0,0],total:[0,0],map:"",round:{},rows:[]};
   const r=Score.result(m);
   const i=r.next>=0?r.next:r.rows.findLastIndex(x=>x.status==="終了");
-  const s=m.sets[i]||Score.emptySet(),k=Number(s.halves[0]>=0);
+  const s=m.sets[i]||Score.emptySet(),k=m.fixed?0:Number(s.halves[0]>=0);
   const a=m.bp?Draft.read(m,i):null;
   const first=a?(a.first??a.sidePlan):s.first,sv=first==null?null:first^k;
   const d=s.details?.[k],n=a?.next;
@@ -31,7 +31,7 @@ const Broadcast=(()=>{
   const bans=[d?.banS,d?.banH].map(x=>x?x.split(/[、,，\n]+/).map(y=>y.trim()).filter(Boolean):[]);
   const round=a?Draft.round(m.rules||Draft.base(),i,m.bo):{};
   let phase="試合中",last="";
-  if(r.done){phase=m.teams[r.winner]+" 勝利";last=r.reason;}
+  if(r.done){phase=r.winner<0?"引き分け":m.teams[r.winner]+" 勝利";last=r.reason;}
   else if(r.judge)phase="運営判定待ち";
   else if(n){
    phase=roleName[n.role]+(n.role==="side"?"":" ")+n.action;
@@ -72,7 +72,7 @@ const Broadcast=(()=>{
   return `<div class="ctop">
    <div class="ctour"><small>IDENTITY V　 /　${m?"第 "+data.matches.length+" 対戦":"カスタム戦"}</small><b class="${smaller(data.title,11)}">${line(data.title,17)}</b></div>
    ${tagName(0)}
-   <div class="cset"><b>${m?i===m.bo?"延長戦":"SET "+pad(i+1):"対戦待機"}</b><span>${m?"BO"+m.bo+"　"+sides[k]:""}</span></div>
+   <div class="cset"><b>${m?setName(m,i):"対戦待機"}</b><span>${m?.fixed?"全"+m.bo+"試合":m?"BO"+m.bo+"　"+sides[k]:""}</span></div>
    ${tagName(1)}
    <div class="cmap">${picture(map)}<div><small>MAP PICK</small><b>${line(map||"選択待ち",12)}</b></div></div>
   </div>
@@ -86,7 +86,7 @@ const Broadcast=(()=>{
    <div class="cmapb ${maps.length>3?"many":""}"><h3>MAP BAN</h3>
     ${maps.map(name=>name===Draft.blankBan?'<div class="passedBan" aria-label="空白">―</div>':`<div>${picture(name)}<span>${esc(name)}</span></div>`).join("")||"<small>―</small>"}
    </div>
-   <div class="cpoints"><h3>セット得点</h3>${lastRounds.map(({row,index})=>`<div class="${index===i?"current":""}"><small>${index===m.bo?"延長":"S"+(index+1)}</small><b class="t0">${row.pts[0]}</b>–<b class="t1">${row.pts[1]}</b></div>`).join("")||"―"}</div>
+   <div class="cpoints"><h3>${m?.fixed?"試合得点":"セット得点"}</h3>${lastRounds.map(({row,index})=>`<div class="${index===i?"current":""}"><small>${index===m.bo?"延長":"S"+(index+1)}</small><b class="t0">${row.pts[0]}</b>–<b class="t1">${row.pts[1]}</b></div>`).join("")||"―"}</div>
   </div>
   <div class="cbottom">
    ${banRow(bans[0],"survivor",round.survivor,focusing("survivor","BAN"))}
@@ -109,7 +109,7 @@ const Broadcast=(()=>{
   const excluded=new Set(Draft.sources(rules,"maps",i,m.bo).map(j=>m.sets[j]?.map));
   const bans=a.entries.filter(x=>x.action==="BAN"&&x.role==="map").map(x=>x.value);
   const side=t=>`<div class="mapTeam club${t}">
-    <small>${a.mapTeam===t?"先攻　MAP PICK":"後攻　陣営選択"}</small>
+    <small>${a.mapTeam===t?"先攻　MAP PICK":m.fixed?"後攻":"後攻　陣営選択"}</small>
     <b>${line(m.teams[t],14)}</b><span>${wins[t]} 勝　${total[t]} PT</span></div>`;
   const turn=n?.role==="map"?"マップ "+n.action+(n.count>1?"　"+n.num+" / "+n.count:""):n?.role==="side"?"前半の陣営選択":"マップ決定　／　対戦待ち";
   const who=n?.role==="map"||n?.role==="side"?n.actor:a.mapTeam;
@@ -120,20 +120,20 @@ const Broadcast=(()=>{
   };
   return `<div class="mapShow">
     <section>${side(0)}<div class="mapTurn club${who}"><small>${line(data.title,18)}　／　${setName(m,i)}</small>
-    <strong>${turn}</strong><b>${line(a.first!=null?a.map:m.teams[who],18)}</b></div>${side(1)}</section>
+    <strong>${turn}</strong><b>${line(a.map||m.teams[who],18)}</b></div>${side(1)}</section>
     <div class="mapGrid">${Catalog.map.map(card).join("")}</div>
     <div class="mapHistory"><b>BAN</b> ${bans.map(esc).join(" ・ ")||"―"}　　<b>PICK</b> ${esc(a.map||"―")}
-    ${a.first!=null?`　　前半　${line(m.teams[a.first],9)} 鯖先 ／ ${line(m.teams[1-a.first],9)} ハンター先`:""}</div>
+    ${m.fixed?`　　${line(m.teams[0],9)} 鯖 ／ ${line(m.teams[1],9)} ハンター`:a.first!=null?`　　前半　${line(m.teams[a.first],9)} 鯖先 ／ ${line(m.teams[1-a.first],9)} ハンター先`:""}</div>
     <div class="mapRosters">${m.teams.map((name,t)=>`<div class="club${t}">${memberList(data,name)}</div>`).join("")}</div>
   </div>`;
  }
  function waitingCard(data,f){
   const upcoming=f.done||!f.m?data.upNext:f.m.teams;
-  const subtitle=f.returning&&f.awaitingScore?"次の対戦待ち":f.awaitingScore?"結果を集計中":f.judge?"判定待ち":f.done||!f.m?"次の対戦":setName(f.m,f.i)+"　"+sides[f.k];
+  const subtitle=f.returning&&f.awaitingScore?"次の対戦待ち":f.awaitingScore?"結果を集計中":f.judge?"判定待ち":f.done||!f.m?"次の対戦":stageName(f.m,f.i,f.k);
   const team=t=>`<div class="club${t}"><strong style="font-size:${Math.min(78,Math.floor(1240/Math.max(1,Array.from(upcoming[t]).length)))}px">${esc(upcoming[t])}</strong>${memberList(data,upcoming[t])}</div>`;
   return `<div class="castWaiting"><small>${line(data.title,32)}</small>
    <h2>${subtitle}</h2>
-   ${f.m?`<div class="waitingPoints">${f.done?"前の対戦　":""}${line(f.m.teams[0],14)}　<b>${f.total[0]} : ${f.total[1]}</b>　${line(f.m.teams[1],14)}　／　セット ${f.wins[0]} - ${f.wins[1]}</div>`:""}
+   ${f.m?`<div class="waitingPoints">${f.done?"前の対戦　":""}${line(f.m.teams[0],14)}　<b>${f.total[0]} : ${f.total[1]}</b>　${line(f.m.teams[1],14)}　／　${f.m.fixed?Score.goalLabel(f.m):"セット "+f.wins[0]+" - "+f.wins[1]}</div>`:""}
    ${upcoming&&!f.judge&&!f.awaitingScore?`<section>${team(0)}<i>VS</i>${team(1)}</section>`:""}
    <p>${!f.done&&f.map&&!f.awaitingScore?esc(f.map)+"　／　":""}${f.done&&!upcoming?"次の対戦をお待ちください":f.awaitingScore?"結果を集計しています":f.judge?"しばらくお待ちください":"まもなく開始"}</p></div>`;
  }
@@ -172,10 +172,10 @@ const Broadcast=(()=>{
   const {m,wins,total,i,k,map,rows}=f;
   const draws=rows.filter(r=>r.status==="終了"&&r.pts[0]===r.pts[1]).length;
   const corner=t=>`<div class="onScore club${t}"><div class="onFlag"></div>
-   <div><b class="${smaller(m?.teams[t],6)}">${line(m?.teams[t]||"―",10)}</b><small>W ${wins[t]}　 D ${draws}</small></div>
+   <div><b class="${smaller(m?.teams[t],6)}">${line(m?.teams[t]||"―",10)}</b><small>${m?.fixed?(m.goalTeam===t?"目標 "+Number(m.goal)+" PT":t?"HUNTER":"SURVIVORS"):`W ${wins[t]}　 D ${draws}`}</small></div>
    <strong class="${smaller(total[t],3)}">${total[t]}</strong></div>`;
-  return corner(0)+corner(1)+`<div class="onTitle">${line(data.title,17)}<small>${m?"MATCH "+pad(data.matches.length)+"　/　BO"+m.bo:"対戦待機"}</small></div>
-   <div class="onRound">${m?setName(m,i)+"　"+sides[k]:"対戦開始待ち"}<b>${line(map||"マップ未定",12)}</b></div>
+  return corner(0)+corner(1)+`<div class="onTitle">${line(data.title,17)}<small>${m?"MATCH "+pad(data.matches.length)+"　/　"+Score.format(m):"対戦待機"}</small></div>
+   <div class="onRound">${m?stageName(m,i,k):"対戦開始待ち"}<b>${line(map||"マップ未定",12)}</b></div>
    ${f.players.some(p=>p.name)?`<div class="liveNames">${f.players.map((p,j)=>`<div class="club${(f.sv??0)^Number(j===4)}">${picture(p.char)}<div><b>${line(p.name||"―",10)}</b><small>${line(p.char||(j===4?"ハンター":"サバイバー"),10)}</small></div></div>`).join("")}</div>`:""}`;
  }
  // Header ornaments use strokes so they scale cleanly with the 1920px stage.
@@ -198,7 +198,7 @@ const Broadcast=(()=>{
  }
  function draftScene(data,f,lineup){
   const {m,sv,k,i,map,maps,bans,players,round,n,phase,last,wins,rows}=f;
-  const match=m?setName(m,i)+"　"+sides[k]:"対戦待機";
+  const match=m?stageName(m,i,k):"対戦待機";
   const names=t=>m&&t!=null?line(m.teams[t],12):"未定";
   const mainMap=`<div class="onMap">${picture(map)}<b>${line(map||"マップ未定",12)}</b><span>${match}</span></div>`;
   const side=sv??0,hu=1-side;
@@ -239,7 +239,7 @@ const Broadcast=(()=>{
   if(scene!==8){
    const team=(t,role)=>`<div class="bpTeam club${t}">
     <div><small>${role}</small><b class="${smaller(m?.teams[t],10)}">${names(sv==null?null:t)}</b></div>
-    <span>${wins[t]} 勝</span><strong>${f.total[t]}</strong><small>PT</small></div>`;
+    <span>${m?.fixed&&m.goalTeam===t?"目標 "+Number(m.goal):wins[t]+" 勝"}</span><strong>${f.total[t]}</strong><small>PT</small></div>`;
    const actor=n?.actor===side?"survivor":n?.actor===hu?"hunter":"";
    const slots=(team,role,count,values)=>`<div class="bpBans club${team}">${banRow(values,role,count,n?.role===role&&n.action==="BAN",true)}</div>`;
    return `<div class="bpStage" data-turn="${actor}">
@@ -279,15 +279,15 @@ const Broadcast=(()=>{
  function results(data,f){
   const {m,total,wins,rows,done,winner}=f;
   const rate=m?.rules?.scoring==="chairs"?m.rules.chairValue:null;
-  const team=t=>`<div class="onResultTeam club${t}"><strong>${done?(winner===t?"WIN":"LOSE"):""}</strong>
+  const team=t=>`<div class="onResultTeam club${t}"><strong>${done?(winner<0?"DRAW":winner===t?"WIN":"LOSE"):""}</strong>
     <b class="${smaller(m?.teams[t],7)}">${line(m?.teams[t]||"―",16)}</b>
-    <span>${wins[t]} セット獲得</span><strong class="${smaller(total[t],3)}">${total[t]}</strong><small>${rate?`吊り ${total[t]/rate} 回 × ${Number(rate)} 点`:"合計ポイント"}</small></div>`;
+    <span>${m?.fixed?(t?"HUNTER":"SURVIVORS"):wins[t]+" セット獲得"}</span><strong class="${smaller(total[t],3)}">${total[t]}</strong><small>${rate?`吊り ${total[t]/rate} 回 × ${Number(rate)} 点`:"合計ポイント"}</small></div>`;
   const played=rows.filter(row=>row.status==="終了"||row.status==="進行中");
-  return `<div class="onResults"><div class="onHeading">${done?"試合結果":f.awaitingScore?"試合成績　集計中":f.returning?"試合成績":"途中経過"} <small>${line(data.title,26)}　 /　 MATCH ${pad(data.matches.length)}</small></div>
+  return `<div class="onResults"><div class="onHeading">${done?"試合結果":f.awaitingScore?"試合成績　集計中":f.returning?"試合成績":"途中経過"} <small>${line(data.title,26)}　 /　 MATCH ${pad(data.matches.length)}${m?.fixed?"　／　"+Score.goalLabel(m):""}</small></div>
    ${team(0)}<div class="onList ${played.length>4?"long":""}">
     ${played.map(({halves,pts},j)=>`<div class="onRow">${picture(m.sets[j].map)}
      <b class="${smaller(pts[0],3)}">${pts[0]}</b><div><strong>${setName(m,j)}　${line(m.sets[j].map||"―",11)}</strong>
-     ${halves.map((pt,h)=>`<span>${pt?.[0]??"―"}　 <small>${sides[h]}</small> 　${pt?.[1]??"―"}</span>`).join("")}</div><b class="${smaller(pts[1],3)}">${pts[1]}</b></div>`).join("")||"集計待ち"}
+     ${halves.map((pt,h)=>`<span>${pt?.[0]??"―"}　 <small>${m.fixed?"獲得点":sides[h]}</small> 　${pt?.[1]??"―"}</span>`).join("")}</div><b class="${smaller(pts[1],3)}">${pts[1]}</b></div>`).join("")||"集計待ち"}
    </div>${team(1)}</div>`;
  }
  function draw(){

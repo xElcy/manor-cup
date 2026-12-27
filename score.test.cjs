@@ -2,6 +2,29 @@ const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {result, emptySet, half} = require("./score.js");
 const match = (bo,...pairs) => ({bo, sets:pairs.map(halves=>({...emptySet(),halves}))});
+test("固定戦は偶数試合でも全試合を行い、勝利数より累計を優先する",()=>{
+ const m={...match(4,[3,-1],[3,-1],[3,-1]),fixed:true};
+ assert.equal(result(m).next,3);
+ assert.deepEqual(result(m).rows[1].cumulative,[6,2]);
+ m.sets.push({...emptySet(),halves:[0,-1]});
+ m.rules={points:[0,1,2,3,10]};
+ const r=result(m);
+ assert.deepEqual(r.wins,[3,1]);assert.deepEqual(r.total,[9,13]);
+ assert.equal(r.winner,1);assert.equal(r.next,-1);
+ assert(r.rows.every(row=>row.halves.length===1));
+});
+test("固定戦は同点で引き分け、目標値ちょうどで達成、不達なら相手の勝ち",()=>{
+ const m={...match(2,[0,-1],[4,-1]),fixed:true};
+ const r=result(m);
+ assert(r.done&&!r.extra&&!r.judge&&r.winner===-1);
+ for(const t of [0,1]){
+  m.goalTeam=t;m.goal=5;
+  assert.equal(result(m).winner,t);
+  m.goal=6;assert.equal(result(m).winner,1-t);
+ }
+ m.sets[1].halves[1]=1;
+ assert.throws(()=>result(m),/固定戦/);
+});
 test("吊り数は脱落人数を超えてもよい。空欄と0回を区別し陣営交代と延長を反映",()=>{
  const m=match(1,[6,-1]);
  m.rules={scoring:"chairs",chairValue:2};

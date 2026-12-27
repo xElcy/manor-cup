@@ -24,6 +24,7 @@ const Lineup=(()=>{
  }
  function save(data,teams,f){
   teams.forEach((team,i)=>{
+   if(f.get("format")==="fixed"&&!f.get("t"+i).trim()&&!f.get("roster"+i).trim())return;
    const row=f.get("roster"+i).split(/[\n、,，]/).map(v=>v.trim()).filter(Boolean);
    if(row.some(v=>v.length>28)||row.length>40)throw Error("選手名は28文字以内、名簿は各チーム40人以内で入力してください。");
    if(new Set(row).size!==row.length)throw Error(team+" の名簿に同名の選手がいます。区別できる表示名にしてください。");
@@ -35,6 +36,17 @@ const Lineup=(()=>{
  function edit(){
   const teams=current().teams;
   dialog("チーム名簿",fields(teams,true),"名簿を保存",f=>commit(d=>save(d,teams,f)));
+ }
+ // Seed a new game with the same five seats, never with the previous picks.
+ function prepare(data,m,i){
+  const set=m.sets[i];
+  if(!m.fixed||!set||set.details?.[0]||set.halves[0]>=0)return;
+  const previous=m.sets[i-1]?.details?.[0]?.players;
+  const sv=names(data,m.teams[0]),hunter=names(data,m.teams[1]);
+  const players=Array.from({length:5},(_,j)=>({
+   name:previous?.[j]?.name??(j===4?hunter[0]||m.teams[1]:sv[j]||""),char:"",out:""
+  }));
+  set.details=[{players,time:"",banS:"",banH:""},null];
  }
  function panel(m,i){
   const s=m.sets[i],a=m.bp?Draft.read(m,i):null;
@@ -53,7 +65,7 @@ const Lineup=(()=>{
     ${options.map(v=>`<option value="${esc(v)}" ${v===name?"selected":""}>${esc(v)}</option>`).join("")}</select>`:esc(name||"―")}</label>`;
   }).join("");
   return `<section class="seatPanel"><div class="seatHead"><strong>出場選手</strong>
-   ${first==null?"陣営決定後に担当を選べます":`${sides[k]}　${tag(sv,team(m,sv))} サバイバー　／　${tag(1-sv,team(m,1-sv))} ハンター`}
+   ${first==null?"陣営決定後に担当を選べます":`${m.fixed?setName(m,i):sides[k]}　${tag(sv,team(m,sv))} サバイバー　／　${tag(1-sv,team(m,1-sv))} ハンター`}
    ${admin?button("roster","名簿を編集","outline"):""}</div>
    ${first==null?"":`<div class="seatGrid">${slots}</div>`}</section>`;
  }
@@ -61,6 +73,7 @@ const Lineup=(()=>{
   if(i<0||Score.result(m).next!==i||![0,1,2,3,4].includes(j))throw Error("試合の進行を確認してください。");
   const s=m.sets[i]??=Score.emptySet(),k=Number(s.halves[0]>=0);
   if(m.bp&&Draft.read(m,i).first==null)throw Error("先に陣営を決めてください。");
+  delete s.autoSeats;
   s.details??=[null,null];
   const d=s.details[k]??={time:"",banS:"",banH:"",players:Array.from({length:5},()=>({name:"",char:"",out:""}))};
   // Moving a starter swaps the names only. Picks and result slots stay in place.
@@ -80,5 +93,5 @@ const Lineup=(()=>{
   }catch(err){render();toast(err.message);}
   finally{busy=false;if($(".pool"))$(".pool").scrollTop=scroll||0;}
  });
- return {names,fields,bind,save,edit,panel};
+ return {names,fields,bind,save,edit,panel,prepare};
 })();

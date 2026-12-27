@@ -52,19 +52,19 @@ const ResultsImage=(()=>{
   write(all?"IDENTITY V    /    MATCH HISTORY":"IDENTITY V    /    MATCH RESULT",68,69,24,gold,"left",760,serif);
   write(title,64,140,62,white,"left",795,serif);
   const meta=all?"全対戦一覧　／　"+matches.length+" 対戦"+(matches.length>pageSize?"　 •　"+(page+1)+" / "+Math.ceil(matches.length/pageSize):"")
-   :day(m)+"　／　第"+(index+1)+"対戦　／　BO"+m.bo;
+   :day(m)+"　／　第"+(index+1)+"対戦　／　"+Score.format(m);
   write(meta,68,211,30,dim,"left");
   line(258,"#907752");
   if(all){
    rows.forEach((match,j)=>{
     const a=Score.result(match),y=260+j*176;
     rect(64,y,1072,174,j%2?"#191a22":"#15161e");
-    write("第"+(begin+j+1)+"対戦　／　"+day(match)+"　／　BO"+match.bo,88,y+34,24,dim,"left",580);
-    const result=a.done?match.teams[a.winner]+" の勝利"+(a.wins[0]===a.wins[1]?"（"+a.reason+"）":""):a.status;
+    write("第"+(begin+j+1)+"対戦　／　"+day(match)+"　／　"+Score.format(match),88,y+34,24,dim,"left",580);
+    const result=a.done?a.winner<0?"引き分け":match.teams[a.winner]+" の勝利"+(a.wins[0]===a.wins[1]?"（"+a.reason+"）":""):a.status;
     write(result,1112,y+34,26,gold,"right",440);
     for(const t of [0,1])write(match.teams[t],t?1112:88,y+99,42,teamColor[t],t?"right":"left",375,serif);
-    score(a.wins,600,y+76,59,51);
-    write("合計　"+a.total.join(" : ")+" 点",600,y+140,25,dim,"center",295);
+    score(match.fixed?a.total:a.wins,600,y+76,59,51);
+    write(match.fixed?Score.goalLabel(match):"合計　"+a.total.join(" : ")+" 点",600,y+140,25,dim,"center",295);
     line(y+174);
    });
   }else{
@@ -75,13 +75,13 @@ const ResultsImage=(()=>{
     write(m.teams[t],x,369,49,white,"center",386,serif);
     write("合計  "+r.total[t]+" 点",x,428,30,teamColor[t]);
    }
-   write("勝利セット数",600,310,23,dim);
-   score(r.wins,600,390,99,62);
+   write(m.fixed?"累計得点":"勝利セット数",600,310,23,dim);
+   score(m.fixed?r.total:r.wins,600,390,99,62);
    rect(64,464,1072,71,"#2b2420");
-   const verdict=r.done?m.teams[r.winner]+" の勝利　／　"+r.reason:r.status;
+   const verdict=r.done?r.winner<0?"引き分け":m.teams[r.winner]+" の勝利　／　"+r.reason:m.fixed?Score.goalLabel(m):r.status;
    write(verdict,600,499,33,gold);
    const cols=[134,347,601,811,1028];
-   ["セット","マップ","前半","後半","合計"].forEach((s,j)=>write(s,cols[j],577,26,dim));
+   (m.fixed?["試合","マップ","獲得点","試合結果","累計"]:["セット","マップ","前半","後半","合計"]).forEach((s,j)=>write(s,cols[j],577,26,dim));
    line(612);
    rows.forEach((row,i)=>{
     const set=m.sets[i],y=614+126*i, has=row.halves.some(Boolean);
@@ -98,14 +98,14 @@ const ResultsImage=(()=>{
       write(direct?"直接入力":(t?"B":"A")+"  "+label,x,y+91,23,direct?dim:teamColor[t]);
      }
     });
-    score(has?row.pts:null,cols[4],y+41,42,45);
+    score(has?row.cumulative||row.pts:null,cols[4],m.fixed?y+61:y+41,42,45);
     const diff=row.pts[0]-row.pts[1];
     const label=row.status==="終了"?(diff===0?"引き分け":(diff>0?"A":"B")+" 勝利"):row.status;
-    write(label,cols[4],y+91,23,row.status==="終了"&&diff?gold:dim);
+    write(label,cols[m.fixed?3:4],m.fixed?y+61:y+91,23,row.status==="終了"&&diff?gold:dim);
     line(y+124);
    });
   }
-  const footer=all?"中央は勝利セット数　／　下段は合計得点":"得点は左が A、右が B　／　"+(Score.manual(m.rules)?Score.label(m.rules):"脱出人数はサバイバー側");
+  const footer=all?"中央は通常戦の勝利セット数または固定戦の累計得点":"得点は左が A、右が B　／　"+(Score.manual(m.rules)?Score.label(m.rules):"脱出人数はサバイバー側");
   write(footer,66,H-53,23,dim,"left",880,sans,false);
   write("荘園記録室",1134,H-53,23,gold,"right",200,serif);
   c.strokeStyle="#ab8e61";c.lineWidth=2;c.strokeRect(18,18,W-36,H-36);

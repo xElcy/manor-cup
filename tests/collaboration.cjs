@@ -173,6 +173,28 @@ const root=path.resolve(__dirname,"..");
   assert.match(await v.innerText("dialog"),/6回吊り/);
   assert.doesNotMatch(await v.innerText("dialog"),/人脱出|捕獲/);
   console.log("chair-only scores, side reversal, mobile, cast and viewer ok");
+  await click(a,"new");await a.selectOption("[name=format]","fixed");
+  await a.selectOption("[name=bo]","2");await a.selectOption("[name=bp]","0");
+  await a.fill("[name=t0]","");await a.fill("[name=t1]","最強ハンター");
+  await a.locator(".rosterForm summary").click();
+  await a.fill("[name=roster0]","春\n夏\n秋\n冬");await a.fill("[name=roster1]","");
+  await a.locator('.editTabs [data-tab="3"]').click();await a.click('[data-score="chairs"]');
+  await a.locator('.editTabs [data-tab="0"]').click();await a.fill("[name=goal]","12");
+  await submit(a);await settled(a);await sync();
+  await click(a,"editMatch");assert.equal(await a.inputValue("[name=format]"),"fixed");
+  assert(await a.isEnabled("[name=bo]"));await a.keyboard.press("Escape");
+  for(const [i,n] of [7,4].entries()){
+   const set=record.matches.at(-1).sets[i];
+   assert.deepEqual(set.details[0].players.map(p=>p.name),["春","夏","秋","冬","最強ハンター"]);
+   await click(a,"input");assert.equal(await a.locator("dialog [name=n1]").count(),0);
+   await a.fill("[name=n0]",String(n));await submit(a);await settled(a);
+   await Promise.all([wait(v,record.rev),wait(cast,record.rev)]);
+  }
+  assert.match(await v.innerText(".verdict"),/挑戦者 の勝利/);
+  assert.match(await cast.innerText(".onResultTeam.club0"),/WIN/);
+  assert.match(await cast.innerText(".onResultTeam.club1"),/11/);
+  assert.doesNotMatch(await cast.innerText(".onResults"),/前半|後半/);
+  console.log("fixed 4v1, automatic roster carry, custom goal, cast and viewer ok");
   assert(conflicts>=4);assert.deepEqual(errors,[]);
   console.log({writes,conflicts,arts});
  }finally{await browser.close();}

@@ -13,6 +13,20 @@ function match(){
  return m;
 }
 const input={map:"罪の森",picks:["気象学者","幸運児","一等航海士","呪術師","心の獣"],bans:[["野人","骨董商","弓使い","航空エンジニア"],[]]};
+test("陣営固定の自動登録はマップの直後にキャラを選び、1回で次の試合に進む",()=>{
+ const m=match();m.fixed=true;m.bo=2;
+ m.rules.rounds[1].hunter=0;
+ m.rules.maps=m.rules.global="off";
+ for(const i of [0,1]){
+  assert.equal(Draft.opening(m,i),i);
+  assert(plan(m,i,0,input,3).scored);
+  assert.equal(m.sets[i].first,0);
+  assert(!Draft.read(m,i).entries.some(e=>e.role==="side"||e.k===1));
+  assert.equal(Score.result(m).next,i===0?1:-1);
+  assert.throws(()=>Draft.apply(m,i,null,true));
+ }
+ assert.deepEqual(Score.result(m).total,[6,2]);
+});
 test("吊り数・直接入力では脱出人数の登録を止めてPICKだけ同期する",()=>{
  for(const scoring of ["chairs","direct"]){
   const m=match();Object.assign(m.rules,{scoring,chairValue:1});

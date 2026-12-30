@@ -2,7 +2,7 @@
 const restrictions={off:"制限なし",last:"直前のセットだけ禁止",all:"対戦終了まで禁止",standard:"大会式（第1〜4セットの使用分を禁止）",custom:"カスタム（セット別）"};
 const reuseModes=key=>({
  off:restrictions.off,last:restrictions.last,all:restrictions.all,
- ...(key==="global"?{standard:restrictions.standard}:{}),custom:restrictions.custom
+ ...(key!=="maps"?{standard:restrictions.standard}:{}),custom:restrictions.custom
 });
 const banLabels={map:"マップ",survivor:"サバイバー",hunter:"ハンター"};
 const methods={split:"分割BAN",first:"一括BAN",hunter:"ハンターBAN先行"};
@@ -10,7 +10,7 @@ const fmtRound=(i,bo)=>i===bo?"延長":"第"+(i+1)+"セット";
 const formatOrder=r=>Draft.groups(Draft.order(r)).map(x=>banLabels[x.role]+x.action+" ×"+x.count).join(" → ");
 const menu=(key,entries,value)=>`<select data-rule="${key}">${Object.entries(entries).map(([k,name])=>`<option value="${k}" ${String(value)===k?"selected":""}>${name}</option>`).join("")}</select>`;
 function rulePanel(){
- return `<div class="editTabs">${[[0,"基本設定"],[1,"事前BAN"],[2,"セット別"],[4,"再使用"],[3,"配点"]].map(([id,name])=>`<button type="button" data-tab="${id}">${name}</button>`).join("")}</div>
+ return `<div class="editTabs">${[[0,"基本設定"],[5,"マップ"],[1,"事前BAN"],[2,"セット別"],[4,"再使用"],[3,"配点"]].map(([id,name])=>`<button type="button" data-tab="${id}">${name}</button>`).join("")}</div>
  <div id="basic"></div><div id="custom"></div>`;
 }
 function editor(rules){
@@ -19,7 +19,10 @@ function editor(rules){
  main.append($("#matchFields"));
  const fixed=()=>form.elements.format.value==="fixed";
  const bo=()=>Number(form.elements.bo.value);
- const count=()=>bo()+Number(!fixed());
+ const pointsOnly=()=>!fixed()&&form.elements.victory.value==="points";
+ const count=()=>bo()+Number(!fixed()&&!pointsOnly());
+ const mapAt=i=>Draft.planned(rules,i,bo());
+ const reuseLabels={global:"サバイバー",hunterGlobal:"ハンター",maps:"マップ"};
  const nameOf=i=>fixed()?"第"+(i+1)+"試合":fmtRound(i,bo());
  const plans={};
  function formatFields(){
@@ -27,10 +30,13 @@ function editor(rules){
   const fields=form.elements;
   const target=fields.goalTeam.value!=="";
   $("#fixedOptions").hidden=!single;
+  fields.victory.parentElement.hidden=single;
+  $("#pointNote").hidden=!pointsOnly();
+  formatOpening(form,!!mapAt(0),single);
   fields.goal.disabled=!single||!target;
   fields.goal.parentElement.hidden=!target;
   fields.sidePlan.parentElement.hidden=single;
-  $("#secondTeam").parentElement.hidden=single;
+
   form.querySelector('[data-tab="2"]').textContent=single?"試合別":"セット別";
   for(const el of form.querySelectorAll("[data-team-label]")){
    const t=Number(el.dataset.teamLabel);
@@ -43,34 +49,44 @@ function editor(rules){
  function refresh(){
   const enabled=bp();
   formatFields();
-  $("#openingFields").hidden=!enabled;
+  $("#openingFields").hidden=!enabled||fixed()&&!!mapAt(0);
   if(!enabled&&(tab===1||tab===2||tab===4))tab=0;
   main.hidden=tab!==0;
   for(const b of tabs.children){
    b.hidden=!enabled&&["1","2","4"].includes(b.dataset.tab);
    b.setAttribute("aria-pressed",String(Number(b.dataset.tab)===tab));
   }
-  area.innerHTML=[general,preban,roundList,scoring,reuseList][tab]();
+  area.innerHTML=[general,preban,roundList,scoring,reuseList,scheduleList][tab]();
   check();
  }
  function check(){
   const error=form.querySelector(".error");
   error.textContent="";
   try{
-   Draft.validate(rules,bo(),bp(),fixed());
+   Draft.validate(rules,bo(),bp(),fixed(),pointsOnly());
    if(!form.elements.goal.disabled&&!form.elements.goal.validity.valid)throw Error("基本設定で目標点を1〜99999の整数で入力してください。");
   }
   catch(e){error.textContent=e.message;}
   form.querySelector("button[type=submit]").disabled=!!error.textContent;
  }
  function hasMapBans(){
-  return rules.rounds.slice(0,bo()).some(r=>r.map>0)||!fixed()&&rules.rounds[9].map>0;
+  return rules.rounds.slice(0,bo()).some(r=>r.map>0)||!fixed()&&!pointsOnly()&&rules.rounds[9].map>0;
+ }
+ function scheduleList(){
+  return `<p class="hint">指定した回はマップBAN・PICKを省略します。指定したマップは再使用制限より優先され、同じマップでも連戦できます。未指定の回は${bp()?"通常のマップ選択を行います":"結果入力時に決められます"}。</p>
+   <div class="mapPresets"><button type="button" data-schedule-copy ${mapAt(0)?"":"disabled"}>最初のマップを全てに適用</button><button type="button" data-schedule-clear>全て未指定に戻す</button></div>
+   <div class="mapSchedule">${Array.from({length:count()},(_,i)=>{
+    const name=mapAt(i);
+    return `<label><span>${picture(name)}${nameOf(i)}</span><select data-schedule="${i}" aria-label="${nameOf(i)}のマップ"><option value="">${bp()?"当日選択":"未指定"}</option>${maps.map(v=>`<option ${v===name?"selected":""} value="${esc(v)}">${esc(v)}</option>`).join("")}</select></label>`;
+   }).join("")}</div>`;
  }
  function general(){
-  return (bp()?`<div class="ruleLine"><div><strong>マップBAN</strong><small>「セット別」で各回の枚数・オフを設定できます。</small></div>
+  const planned=Array.from({length:count()},(_,i)=>mapAt(i)).filter(Boolean).length;
+  return `<button type="button" data-tab="5" class="shortcut">マップの事前指定　${planned} / ${count()}${count()>bo()?"（延長を含む）":""} ${icon("right",14)}</button>`+(bp()?`<div class="ruleLine"><div><strong>マップBAN</strong><small>「セット別」で各回の枚数・オフを設定できます。</small></div>
     <label class="toggle"><input type="checkbox" data-rule="mapBan" aria-label="マップBAN" ${rules.mapBan&&hasMapBans()?"checked":""}><span></span></label></div>
    <label class="ruleLine"><strong>マップの再使用</strong>${menu("maps",reuseModes("maps"),rules.maps)}</label>
-   <label class="ruleLine"><strong>グローバルBAN</strong>${menu("global",reuseModes("global"),rules.global)}</label>
+   <label class="ruleLine"><strong>サバイバーのグローバルBAN</strong>${menu("global",reuseModes("global"),rules.global)}</label>
+   <label class="ruleLine"><strong>ハンターのグローバルBAN</strong>${menu("hunterGlobal",reuseModes("hunterGlobal"),rules.hunterGlobal)}</label>
    <p class="hint">「再使用」で、どのセットの使用分を禁止するか選べます。キャラはチームごとに判定します。</p>
    <button type="button" data-tab="1" class="shortcut">事前BAN　${Object.keys(banLabels).map(k=>banLabels[k]+" "+rules.blocked[k].length).join(" ／ ")} ${icon("right",14)}</button>
    <button type="button" data-tab="2" class="shortcut">セットごとのBAN数と順番 ${icon("right",14)}</button>
@@ -95,9 +111,9 @@ function editor(rules){
  }
  function reuseList(){
   const key=reuseKey, isMap=key==="maps";
-  const label=isMap?"マップの再使用":"グローバルBAN";
+  const label=isMap?"マップの再使用":reuseLabels[key]+"のグローバルBAN";
   const items=Array.from({length:count()-1},(_,j)=>j+1);
-  return `<div class="ruleTypes">${[["global","グローバルBAN"],["maps","マップの再使用"]].map(([k,text])=>`<button type="button" data-reuse="${k}" aria-pressed="${key===k}">${text}</button>`).join("")}</div>
+  return `<div class="ruleTypes">${Object.entries(reuseLabels).map(([k,text])=>`<button type="button" data-reuse="${k}" aria-pressed="${key===k}">${text}</button>`).join("")}</div>
    <label class="ruleLine"><strong>適用ルール</strong>${menu(key,reuseModes(key),rules[key])}</label>
    <p class="hint">${isMap?"選んだセットで使用したマップ":"選んだセットで自チームが使用したキャラ"}を、その行のセットで使用禁止にします。選択を変えるとカスタムに切り替わります。事前BANは常に有効です。</p>
    <div class="reuseHead"><span>適用先</span><span>禁止する使用分（複数選択可）</span></div>
@@ -111,29 +127,30 @@ function editor(rules){
     </section>`;
    }).join("")}
    <label class="ruleLine"><strong>まとめて解除</strong><select data-cutoff><option value="">開始セットを選択</option>${items.map(i=>`<option value="${i}">${i===bo()?"延長のみ":nameOf(i)+"以降"}をオフ</option>`).join("")}</select></label>
-   <small class="hint">${fixed()?"":"「以降」には延長戦も含みます。"}解除後も各行で個別に変更できます。</small>`;
+   <small class="hint">${count()===bo()?"":"「以降」には延長戦も含みます。"}解除後も各行で個別に変更できます。</small>`;
  }
  function changeSources(i,values){
   Draft.customize(rules,reuseKey,bo());
   rules.reuse[reuseKey][i===bo()?9:i]=values;
  }
  function roundList(){
-  const count=(r,key,i)=>{
+  const banSelect=(r,key,i)=>{
+   if(key==="map"&&mapAt(i))return '<small title="'+esc(mapAt(i))+'">指定済</small>';
    const max=Catalog[key].length-(key==="survivor"?4:1);
    const values=Array.from({length:max+1},(_,v)=>key==="map"?(v?v+"枚":"オフ"):v);
    return `<select data-count="${key}" aria-label="${nameOf(i)} ${banLabels[key]}BAN数">${options(values,key==="map"?Draft.mapBans(rules,i,bo()):r[key])}</select>`;
   };
-  return `<p class="hint">${fixed()?"各試合のBAN数と順番を選べます。マップPICK後は固定陣営でキャラ選択に進みます。":"マップBANはセットごとに枚数を選べます。オフでもマップPICKと陣営選択は行います。キャラのBAN数は前後半それぞれに適用されます。"}</p>
+  return `<p class="hint">${fixed()?"各試合のBAN数と順番を選べます。マップPICK後は固定陣営でキャラ選択に進みます。":"マップBANはセットごとに枚数を選べます。マップ指定済みの回はマップBAN・PICKを省略します。キャラのBAN数は前後半それぞれに適用されます。"}</p>
    <div class="mapPresets"><strong>マップBAN</strong><button type="button" data-map-plan="standard">大会式に戻す</button><button type="button" data-map-plan="off">全てオフ</button></div>
    <div class="roundGrid captions"><span>対象</span><span>マップ</span><span>サバイバー</span><span>ハンター</span><span>手順</span></div>
    ${Array.from({length:count()},(_,i)=>{
      const r=Draft.round(rules,i,bo());
      return `<div class="roundBlock" data-round="${i}"><div class="roundGrid"><strong>${i===bo()?"延長":"第"+(i+1)}</strong>
-     ${count(r,"map",i)}${count(r,"survivor",i)}${count(r,"hunter",i)}
+     ${banSelect(r,"map",i)}${banSelect(r,"survivor",i)}${banSelect(r,"hunter",i)}
      <button type="button" class="text" data-expand aria-expanded="${openRow===i}">${openRow===i?"閉じる":"順番"}</button></div>
      ${openRow===i?sequence(r):`<small>${r.custom?"手動調整":methods[r.method]}　${formatOrder(r)}</small>`}</div>`;
    }).join("")}
-   <button type="button" class="text" data-copy>${fixed()?"第1試合のBAN数と順番を全試合にコピー":"第1セットのBAN数と順番を全セット・延長にコピー"}</button>`;
+   <button type="button" class="text" data-copy>${fixed()?"第1試合のBAN数と順番を全試合にコピー":"第1セットのBAN数と順番を全セットにコピー"}</button>`;
  }
  function sequence(r){
   const seq=Draft.order(r);
@@ -195,14 +212,27 @@ function editor(rules){
  });
  form.addEventListener("change",e=>{
   const el=e.target,key=el.dataset.rule;
+  if(el.hasAttribute("data-schedule")){
+   const i=Number(el.dataset.schedule);
+   rules.schedule??={};
+   rules.schedule[i===bo()?9:i]=el.value;
+   redraw();
+   area.querySelector('[data-schedule="'+i+'"]').focus({preventScroll:true});
+   return;
+  }
+  if(el.name==="victory"){
+   form.elements.bo.innerHTML=lengthOptions(false,pointsOnly()||bo()%2?bo():3,pointsOnly());
+   redraw();return;
+  }
   if(el.name==="format"){
    const previous=fixed()?"bo":"fixed";
-   plans[previous]={n:bo(),maps:rules.maps,global:rules.global};
+   plans[previous]={n:bo(),maps:rules.maps,global:rules.global,hunterGlobal:rules.hunterGlobal};
    const plan=plans[el.value];
-   const n=plan?.n??(fixed()||bo()%2?bo():3);
-   form.elements.bo.innerHTML=lengthOptions(fixed(),n);
+   const n=plan?.n??(fixed()||pointsOnly()||bo()%2?bo():3);
+   form.elements.bo.innerHTML=lengthOptions(fixed(),n,pointsOnly());
    rules.maps=plan?.maps??(fixed()?"off":"all");
    rules.global=plan?.global??(fixed()?"off":"standard");
+   rules.hunterGlobal=plan?.hunterGlobal??rules.global;
    if(fixed()&&["chairs","eliminations"].includes(rules.scoring)&&!form.elements.goalTeam.value)form.elements.goalTeam.value="1";
    openRow=-1;redraw();return;
   }
@@ -216,7 +246,7 @@ function editor(rules){
    }
    redraw();return;
   }
-  if(key==="global"||key==="maps"){
+  if(Object.hasOwn(reuseLabels,key)){
    reuseKey=key;
    if(el.value==="custom"){
     Draft.customize(rules,key,bo());tab=4;modal.scrollTop=0;
@@ -247,6 +277,12 @@ function editor(rules){
   const data=b.dataset;
   if("tab" in data){tab=+data.tab;redraw();modal.scrollTop=0;return;}
   if(data.reuse){reuseKey=data.reuse;redraw();return;}
+  if("scheduleClear" in data||"scheduleCopy" in data){
+   const map=mapAt(0);
+   rules.schedule={};
+   if("scheduleCopy" in data)for(let i=0;i<count();i++)rules.schedule[i===bo()?9:i]=map;
+   redraw();return;
+  }
   if(data.mapPlan){
    rules.mapBan=data.mapPlan==="standard";
    if(rules.mapBan){
@@ -305,7 +341,8 @@ function editor(rules){
   }
   else if("resetRules" in data){
    clearScoring();
-   Object.assign(rules,Draft.base());
+   delete rules.schedule;
+   Object.assign(rules,Draft.base(),{hunterGlobal:"standard"});
    openRow=-1;redraw();
   }
  });
@@ -314,8 +351,8 @@ function editor(rules){
  }
  redraw();
 }
-function lengthOptions(fixed,n){
- return (fixed?[1,2,3,4,5,6,7,8,9]:[1,3,5,7,9]).map(v=>`<option value="${v}" ${v===n?"selected":""}>${fixed?"全"+v+"試合":"BO"+v+"（"+(v+1)/2+"勝先取）"}</option>`).join("");
+function lengthOptions(fixed,n,pointsOnly=false){
+ return (fixed||pointsOnly?[1,2,3,4,5,6,7,8,9]:[1,3,5,7,9]).map(v=>`<option value="${v}" ${v===n?"selected":""}>${fixed?"全"+v+"試合":pointsOnly?"全"+v+"セット":"BO"+v+"（"+(v+1)/2+"勝先取）"}</option>`).join("");
 }
 function setupForm(mode="new"){
  const edit=mode==="edit", defaults=mode==="defaults";
@@ -323,13 +360,21 @@ function setupForm(mode="new"){
  const locked=edit&&m.sets.some(s=>s.halves.some(n=>n>=0)||s.draft?.length||s.details?.some(Boolean)&&!s.autoSeats);
  const preset=edit?m:state.preset;
  const fixed=!!preset?.fixed;
- const bo=preset?.bo??(!m?.fixed&&m?.bo||3), bp=edit?!!m.bp:preset?.bp??true;
+ const bo=preset?.bo??(!Score.cumulative(m)&&m?.bo||3), bp=edit?!!m.bp:preset?.bp??true;
  const config=structuredClone(preset?.rules||Draft.base());
+ if(config.hunterGlobal==null){
+  config.hunterGlobal=config.global;
+  if(config.reuse?.global)config.reuse.hunterGlobal=structuredClone(config.reuse.global);
+ }
  const names=state.matches.flatMap(x=>x.teams);
  const fields=`<div id="matchFields">
   <label>対戦形式<select name="format" ${locked?"disabled":""}>
    <option value="bo">通常戦（前後半で陣営交代）</option><option value="fixed" ${fixed?"selected":""}>固定戦（4人 vs ハンター1人）</option>
   </select></label>
+  <label ${fixed?"hidden":""}>勝敗の決め方<select name="victory" ${locked?"disabled":""}>
+   <option value="sets">セット先取（BO）</option><option value="points" ${preset?.pointsOnly?"selected":""}>全セットの合計ポイントのみ</option>
+  </select></label>
+  <p class="hint" id="pointNote" ${preset?.pointsOnly?"":"hidden"}>全セットの前半・後半を行い、合計点の多いチームが勝利します。同点は引き分けで、延長戦はありません。</p>
   <div id="fixedOptions" ${fixed?"":"hidden"}>
    <p class="hint">全試合で左の4人がサバイバー、右の1人がハンターです。1試合ごとに得点を加算し、最後まで全試合を行います。名簿の先頭4人とハンターを初戦に登録し、次の試合にも引き継ぎます。</p>
    <div class="pair"><label>勝利条件<select name="goalTeam" ${locked?"disabled":""}>
@@ -342,7 +387,7 @@ function setupForm(mode="new"){
    ${list("teams",names)}
    ${Lineup.fields(edit?m.teams:state.upNext||[])}
    <label>開催日<input type="date" name="date" value="${edit?esc(m.date):date()}"></label>`}
-  <div class="pair"><label>試合数<select name="bo" ${locked?"disabled":""}>${lengthOptions(fixed,bo)}</select></label>
+  <div class="pair"><label>試合数<select name="bo" ${locked?"disabled":""}>${lengthOptions(fixed,bo,preset?.pointsOnly)}</select></label>
   <label>試合の進行<select name="bp" ${locked?"disabled":""}><option value="1" ${bp?"selected":""}>BAN・PICKあり</option><option value="0" ${bp?"":"selected"}>結果のみ入力</option></select></label></div>
   ${locked?"":openingFields(["チームA","チームB"],edit?Draft.opening(m,0):preset?.opening??0,edit?m.sets[0]?.sidePlan:preset?.sidePlan)}</div>`;
  dialog(defaults?"カスタム設定":edit?"対戦設定":"新しい対戦",
@@ -356,7 +401,8 @@ function setupForm(mode="new"){
     data.goalTeam=data.fixed&&f.get("goalTeam")!==""?Number(f.get("goalTeam")):null;
     data.goal=data.goalTeam===null?null:Number(f.get("goal"));
     if(data.goalTeam!==null&&(!Number.isInteger(data.goal)||data.goal<1||data.goal>99999))throw Error("目標点を1〜99999の整数で指定してください。");
-    Draft.validate(config,data.bo,data.bp,data.fixed);
+    data.pointsOnly=!data.fixed&&f.get("victory")==="points";
+    Draft.validate(config,data.bo,data.bp,data.fixed,data.pointsOnly);
    }
    if(!defaults){
     data.teams=[f.get("t0").trim(),f.get("t1").trim()];
@@ -386,6 +432,7 @@ function setupForm(mode="new"){
      d.upNext=null;
     }
     const match=edit?d.matches[idx]:d.matches.at(-1);
+    if(!locked)match.sets.forEach((s,i)=>{s.map=Draft.planned(config,i,data.bo);s.first=0;delete s.sidePlan;});
     if(!locked&&data.bp)Draft.configure(match,0,...openingValues(f));
     if(!locked&&data.fixed){Lineup.prepare(d,match,0);match.sets[0].autoSeats=true;}
    },defaults?"次の対戦の初期設定を保存しました":"保存しました");
@@ -411,6 +458,7 @@ function rules(){
  <h3>1試合の配点</h3>${scoreTable(cfg,true)}`:`<h3>前後半の配点</h3>
  <p>前後半で陣営を交代し、合計得点の高いチームがセットを獲得します。同点なら引き分けです。</p>
  ${scoreTable(cfg)}
- <h3>対戦の勝敗</h3><p>BO${target.bo}は${(target.bo+1)/2}セット先取です。規定セット終了時は勝利セット数、合計得点の順で比較します。どちらも同じ場合は延長戦の前後半を行い、それでも同点なら運営が勝者を決定します。</p>`}
+ <h3>対戦の勝敗</h3>${target.pointsOnly?"<p>全セットの前後半を実施し、合計点のみで判定します。同点は引き分けです。</p>":`<p>BO${target.bo}は${(target.bo+1)/2}セット先取です。規定セット終了時は勝利セット数、合計得点の順で比較します。どちらも同じ場合は延長戦の前後半を行い、それでも同点なら運営が勝者を決定します。</p>`}`}
+ ${Array.from({length:target.bo+Number(!Score.cumulative(target))},(_,i)=>Draft.planned(cfg,i,target.bo)).some(Boolean)?`<h3>マップ予定</h3><p>${Array.from({length:target.bo+Number(!Score.cumulative(target))},(_,i)=>setName(target,i)+"　"+esc(Draft.planned(cfg,i,target.bo)||"未指定")).join("<br>")}</p>`:""}
  ${target.bp?draftRules(cfg,target.bo,target):"<h3>結果のみ入力</h3><p>BAN・PICKの制限はありません。</p>"}</section>`;
 }

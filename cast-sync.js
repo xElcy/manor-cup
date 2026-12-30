@@ -37,7 +37,7 @@ const CastSync=(()=>{
  function plan(m,i,k,reading,escapes=null,owned){
   const r=Score.result(m);
   if(r.next!==i||i<0||k!==Number(m.sets[i]?.halves[0]>=0))throw Error("対戦が進みました。次の映像を待っています。");
-  const s=m.sets[i]??=Score.emptySet();
+  const s=m.sets[i]??=Score.emptySet(Draft.planned(m.rules,i,m.bo));
   let changed=revise(m,i,k,reading,owned),reason="";
   const {map,picks,bans}=reading;
   if(m.bp){

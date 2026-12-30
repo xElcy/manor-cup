@@ -76,6 +76,12 @@ dialog:has(.editTabs) button:disabled{cursor:not-allowed}
 #fixedOptions{padding:4px 14px 10px;margin:12px 0;border-left:3px solid var(--gold);background:#23202a}
 #matchFields [hidden]{display:none!important}
 .seriesProgress{font-size:13px;color:var(--gold);text-align:center;align-self:center}
+.mapSchedule{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin-top:16px}
+.mapSchedule label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;margin:0;border:1px solid var(--line);padding:10px;background:#14151b}
+.mapSchedule span{display:flex;align-items:center;gap:8px;font-size:13px}
+.mapSchedule img{width:46px;height:38px;object-fit:cover;border-radius:3px}
+.mapSchedule select{margin:0;min-width:0}
+#matchFields [hidden]{display:none!important}
 .seriesTarget{gap:6px 16px;font-size:14px}
 .seriesTarget progress{flex-basis:100%;height:7px;accent-color:var(--gold)}
 .seriesTarget strong{color:#fff6e5}

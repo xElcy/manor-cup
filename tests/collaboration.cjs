@@ -195,6 +195,34 @@ const root=path.resolve(__dirname,"..");
   assert.match(await cast.innerText(".onResultTeam.club1"),/11/);
   assert.doesNotMatch(await cast.innerText(".onResults"),/前半|後半/);
   console.log("fixed 4v1, automatic roster carry, custom goal, cast and viewer ok");
+  await click(a,"new");await a.fill("[name=t0]","左");await a.fill("[name=t1]","右");
+  await a.selectOption("[name=victory]","points");await a.selectOption("[name=bo]","2");
+  await a.selectOption("[name=bp]","1");await a.selectOption("[name=sidePlan]","1");
+  await a.selectOption('[data-rule="global"]',"off");await a.selectOption('[data-rule="hunterGlobal"]',"all");
+  const tab=id=>a.locator('.editTabs [data-tab="'+id+'"]').click();
+  await tab(5);assert.equal(await a.locator("[data-schedule]").count(),2);
+  await a.selectOption('[data-schedule="0"]',"湖景村");await a.selectOption('[data-schedule="1"]',"赤の教会");
+  await tab(2);assert.equal(await a.locator("[data-round]").count(),2);
+  assert.equal(await a.locator('[data-count="map"]').count(),0);
+  await submit(a);await settled(a);await sync();
+  assert.deepEqual(record.matches.at(-1).sets.map(s=>s.map),["湖景村","赤の教会"]);
+  assert.match(await v.innerText(".draftTop"),/サバイバー BAN/);
+  assert.match(await v.innerText(".mapRow"),/湖景村/);
+  await click(a,"editMatch");assert.equal(await a.inputValue('[data-rule="global"]'),"off");
+  assert.equal(await a.inputValue('[data-rule="hunterGlobal"]'),"all");
+  await a.selectOption("[name=bp]","0");await submit(a);await settled(a);
+  for(const map of ["湖景村","赤の教会"]){
+   await click(a,"input");assert.equal(await a.inputValue('[name=map]'),map);
+   assert(!await a.isEditable('[name=map]'));
+   await a.locator('[name=n0][value="4"]').evaluate(el=>el.click());
+   await a.locator('[name=n1][value="0"]').evaluate(el=>el.click());
+   await submit(a);await settled(a);
+  }
+  await sync();await wait(cast,record.rev);
+  assert.match(await v.innerText(".verdict"),/左 の勝利/);
+  assert.equal(await v.innerText(".score span:first-child"),"20");
+  assert.match(await cast.innerText(".onResultTeam.club0"),/20/);
+  console.log("preset maps, split global bans and cumulative regular sets ok");
   assert(conflicts>=4);assert.deepEqual(errors,[]);
   console.log({writes,conflicts,arts});
  }finally{await browser.close();}

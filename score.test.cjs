@@ -75,6 +75,15 @@ test("BO5の過半数",()=>{
  assert.equal(result(match(5,[0,3],[0,1])).done,false);
  assert.equal(result(match(5,[0,3],[0,1],[0,4])).winner,1);
 });
+test("合計点方式は全前後半を行い、先取も延長もせず累計で決定",()=>{
+ const m={...match(3,[3,2],[3,2],[-1,-1]),pointsOnly:true};
+ assert.equal(result(m).next,2);
+ m.sets[2].halves=[0,4];
+ const r=result(m);
+ assert.deepEqual(r.wins,[2,1]);assert.equal(r.winner,1);
+ const tie=result({...match(2,[2,2],[3,3]),pointsOnly:true});
+ assert.equal(tie.done,true);assert.equal(tie.extra,false);assert.equal(tie.winner,-1);
+});
 test("同勝利数なら合計点",()=>{
  const r=result(match(3,[4,0],[1,2],[2,2]));
  assert.deepEqual(r.wins,[1,1]);

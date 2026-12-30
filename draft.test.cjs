@@ -4,6 +4,46 @@ const fs=require("node:fs");
 const Draft=require("./draft.js");
 const Score=require("./score.js");
 global.Catalog=JSON.parse(fs.readFileSync(__dirname+"/catalog.js","utf8").split("const Catalog = ")[1].trim().slice(0,-1));
+test("指定回はマップ選択を飛ばし、陣営変更・一手戻すでも指定を保持",()=>{
+ const m=create(3),rules=m.rules=Draft.base();
+ rules.schedule={0:"赤の教会",2:"赤の教会",9:"湖景村"};
+ Draft.validate(rules,3);
+ Draft.configure(m,0,1,1);
+ assert.equal(Draft.read(m,0).next.role,"survivor");
+ Draft.apply(m,0,Draft.blankBan);Draft.apply(m,0,null,true);
+ assert.equal(m.sets[0].map,"赤の教会");
+ assert.equal(Draft.read(m,0).first,1);
+ Draft.configure(m,0,1,null);
+ assert.equal(Draft.read(m,0).next.role,"side");
+ Draft.apply(m,0,0);Draft.apply(m,0,null,true);
+ assert.equal(Draft.read(m,0).next.role,"side");
+ assert.equal(Draft.read(m,1).blocked.get("赤の教会"),"使用済み");
+ assert.equal(Draft.read(m,3).map,"湖景村");
+ rules.blocked.map=["湖景村"];
+ assert.throws(()=>Draft.validate(rules,3),/事前BAN/);
+ Draft.validate(rules,3,true,false,true);
+ m.fixed=true;
+ assert.equal(Draft.read(m,0).next.role,"survivor");
+});
+test("グローバルBANを陣営別に適用し、両チームの前後半を参照する",()=>{
+ for(const survivor of [true,false]){
+  const m=create(2),r=m.rules=Draft.base();
+  r.global=survivor?"all":"off";r.hunterGlobal=survivor?"off":"custom";
+  r.reuse.hunterGlobal=[[],[0]];r.schedule={0:"湖景村",1:"湖景村"};
+  for(const round of r.rounds)round.survivor=round.hunter=0;
+  play(m,0,1,4);play(m,0,1,2);
+  Draft.apply(m,1,0);
+  for(let k=0;k<2;k++){
+   for(let j=0;j<5;j++){
+    const {next,blocked}=Draft.read(m,1);
+    const old=m.sets[0].details[1-k].players[j].char;
+    assert.equal(blocked.get(old),survivor===(j<4)?"グローバルBAN":undefined);
+    Draft.apply(m,1,Catalog[next.role].find(x=>!blocked.has(x.name)).name);
+   }
+   m.sets[1].halves[k]=2;
+  }
+ }
+});
 const create=bo=>({bo,sets:Array.from({length:bo},()=>Score.emptySet())});
 function play(m,i,side,n){
  const {k}=Draft.read(m,i);

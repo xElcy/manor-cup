@@ -31,6 +31,7 @@ const Score = (() => {
     }
     return set.first === i ? scores : scores.reverse();
   }
+  const cumulative=m=>!!(m?.fixed||m?.pointsOnly);
   function result(m) {
     const total = [0,0], wins = [0,0], rows = [];
     const limit = (m.bo + 1) / 2;
@@ -50,7 +51,7 @@ const Score = (() => {
         total[t] += pts[t];
         if (complete && pts[t] > pts[1-t]) wins[t]++;
       }
-      if(m.fixed){
+      if(cumulative(m)){
         rows[i].cumulative=total.slice();
         continue;
       }
@@ -68,8 +69,8 @@ const Score = (() => {
       }
     }
     if (!extra && m.sets[m.bo]?.halves.some(n => n >= 0)) throw Error("延長戦の結果を先に取り消してください。");
-    if(m.fixed&&next<0){
-      if(m.goal){
+    if(cumulative(m)&&next<0){
+      if(m.fixed&&m.goal){
         const hit=total[m.goalTeam]>=m.goal;
         winner=hit?m.goalTeam:1-m.goalTeam;
         reason=goalLabel(m)+(hit?" 達成":" 未達");
@@ -78,12 +79,12 @@ const Score = (() => {
         reason="合計得点";
       }
     }
-    const done = winner >= 0 || !!m.fixed&&next<0;
+    const done = winner >= 0 || cumulative(m)&&next<0;
     return {rows, total, wins, done, winner, next, extra, judge, reason,
       status: done ? winner<0?"引き分け":"終了" : judge ? "判定待ち" : extra ? "延長戦" : started ? "進行中" : "開始前"};
   }
   const goalLabel=m=>m.goal?(m.goalTeam?"ハンター":"サバイバー")+"目標 "+Number(m.goal)+"点":"合計得点で勝負";
-  const format=m=>m.fixed?"固定戦・全"+m.bo+"試合":"BO"+m.bo;
-  return {points, emptySet, half, result, manual, label, goalLabel, format};
+  const format=m=>m.fixed?"固定戦・全"+m.bo+"試合":m.pointsOnly?"合計点戦・全"+m.bo+"セット":"BO"+m.bo;
+  return {points, cumulative, emptySet, half, result, manual, label, goalLabel, format};
 })();
 if (typeof module !== "undefined") module.exports = Score;

@@ -63,8 +63,8 @@ const ResultsImage=(()=>{
     const result=a.done?a.winner<0?"引き分け":match.teams[a.winner]+" の勝利"+(a.wins[0]===a.wins[1]?"（"+a.reason+"）":""):a.status;
     write(result,1112,y+34,26,gold,"right",440);
     for(const t of [0,1])write(match.teams[t],t?1112:88,y+99,42,teamColor[t],t?"right":"left",375,serif);
-    score(match.fixed?a.total:a.wins,600,y+76,59,51);
-    write(match.fixed?Score.goalLabel(match):"合計　"+a.total.join(" : ")+" 点",600,y+140,25,dim,"center",295);
+    score(Score.cumulative(match)?a.total:a.wins,600,y+76,59,51);
+    write(Score.cumulative(match)?Score.goalLabel(match):"合計　"+a.total.join(" : ")+" 点",600,y+140,25,dim,"center",295);
     line(y+174);
    });
   }else{
@@ -75,10 +75,10 @@ const ResultsImage=(()=>{
     write(m.teams[t],x,369,49,white,"center",386,serif);
     write("合計  "+r.total[t]+" 点",x,428,30,teamColor[t]);
    }
-   write(m.fixed?"累計得点":"勝利セット数",600,310,23,dim);
-   score(m.fixed?r.total:r.wins,600,390,99,62);
+   write(Score.cumulative(m)?"累計得点":"勝利セット数",600,310,23,dim);
+   score(Score.cumulative(m)?r.total:r.wins,600,390,99,62);
    rect(64,464,1072,71,"#2b2420");
-   const verdict=r.done?r.winner<0?"引き分け":m.teams[r.winner]+" の勝利　／　"+r.reason:m.fixed?Score.goalLabel(m):r.status;
+   const verdict=r.done?r.winner<0?"引き分け":m.teams[r.winner]+" の勝利　／　"+r.reason:Score.cumulative(m)?Score.goalLabel(m):r.status;
    write(verdict,600,499,33,gold);
    const cols=[134,347,601,811,1028];
    (m.fixed?["試合","マップ","獲得点","試合結果","累計"]:["セット","マップ","前半","後半","合計"]).forEach((s,j)=>write(s,cols[j],577,26,dim));
@@ -98,7 +98,7 @@ const ResultsImage=(()=>{
       write(direct?"直接入力":(t?"B":"A")+"  "+label,x,y+91,23,direct?dim:teamColor[t]);
      }
     });
-    score(has?row.cumulative||row.pts:null,cols[4],m.fixed?y+61:y+41,42,45);
+    score(has?(m.fixed?row.cumulative:row.pts):null,cols[4],m.fixed?y+61:y+41,42,45);
     const diff=row.pts[0]-row.pts[1];
     const label=row.status==="終了"?(diff===0?"引き分け":(diff>0?"A":"B")+" 勝利"):row.status;
     write(label,cols[m.fixed?3:4],m.fixed?y+61:y+91,23,row.status==="終了"&&diff?gold:dim);

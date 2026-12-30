@@ -93,8 +93,8 @@ function board(m) {
  return `${selected!==null ? '<div class="past">履歴を表示中　'+button("latest","最新の対戦に戻る","text")+'</div>':""}
  <section class="scoreboard">
  ${side(0)}
- <div class="center">${chip(r.status)}<div class="score${m.fixed?" fixedTotal"+(Math.max(...r.total)>99?" large":""):""}" aria-label="${m.fixed?"合計得点":"勝利セット数"}"><span>${m.fixed?r.total[0]:r.wins[0]}</span><i>:</i><span>${m.fixed?r.total[1]:r.wins[1]}</span></div>
- ${m.fixed?`<div class="seriesProgress">累計PT　${r.done?m.bo:r.next}/${m.bo} 試合</div>`:`<div class="total${Math.max(...r.total)>99?" wideScore":""}">${tag(0,r.total[0])} <small>合計得点</small> ${tag(1,r.total[1])}</div>`}</div>
+ <div class="center">${chip(r.status)}<div class="score${Score.cumulative(m)?" fixedTotal"+(Math.max(...r.total)>99?" large":""):""}" aria-label="${Score.cumulative(m)?"合計得点":"勝利セット数"}"><span>${Score.cumulative(m)?r.total[0]:r.wins[0]}</span><i>:</i><span>${Score.cumulative(m)?r.total[1]:r.wins[1]}</span></div>
+ ${Score.cumulative(m)?`<div class="seriesProgress">累計PT　${r.done?m.bo:r.next}/${m.bo} ${m.fixed?"試合":"セット"}</div>`:`<div class="total${Math.max(...r.total)>99?" wideScore":""}">${tag(0,r.total[0])} <small>合計得点</small> ${tag(1,r.total[1])}</div>`}</div>
  ${side(1)}
  </section>${winner}
  ${m.fixed&&!r.done?`<div class="past seriesTarget"><b>${setName(m,r.next)}</b>${Score.goalLabel(m)}
@@ -105,7 +105,7 @@ function board(m) {
   ${r.next>=0?(m.bp?draftBoard(m,r.next):Lineup.panel(m,r.next)):""}
  ${heading(m.fixed?"試合別結果":"セット別結果",mainAction)}
  <div class="cards">${r.rows.map((row,i)=>{
-  const s = m.sets[i] || Score.emptySet(), mapImage=Catalog.map.find(c=>c.name===s.map);
+  const s = m.sets[i] || Score.emptySet(Draft.planned(m.rules,i,m.bo)), mapImage=Catalog.map.find(c=>c.name===s.map);
   const has = row.halves.some(Boolean);
   const scores = [0,1].map(t=>`<div class="breakdown"><strong class="c${t}">${team(m,t)}</strong>${row.halves.map((h,k)=>`<span title="${s.first===k ? t===0?"サバイバー":"ハンター" : t===1?"サバイバー":"ハンター"}">${h?h[t]:"–"}</span>`).join("")}<b class="${row.pts[t]>row.pts[1-t]?"best":""}">${has?(m.fixed?row.cumulative[t]:row.pts[t]):"–"}</b></div>`).join("");
   return `<button class="setcard ${row.status==="進行中"?"active":""}" data-act="detail" data-i="${i}">
@@ -131,8 +131,8 @@ function historyPage(){
  return heading("対戦履歴",admin?newButton():"") + (state.matches.map((m,i)=>{
  const r=Score.result(m);
  return `<button class="panel record" data-act="pick" data-i="${i}"><span>${esc(m.date)}　${Score.format(m)}</span>${chip(r.status)}
- <strong>${tag(0,team(m,0))}　${(m.fixed?r.total:r.wins).join(" : ")}　${tag(1,team(m,1))}</strong>
- <span>${m.fixed?Score.goalLabel(m):"合計 "+r.total.join(" : ")}　${r.done?r.winner<0?"引き分け":team(m,r.winner)+" 勝利":""}</span>${icon("right")}</button>`;
+ <strong>${tag(0,team(m,0))}　${(Score.cumulative(m)?r.total:r.wins).join(" : ")}　${tag(1,team(m,1))}</strong>
+ <span>${Score.cumulative(m)?Score.goalLabel(m):"合計 "+r.total.join(" : ")}　${r.done?r.winner<0?"引き分け":team(m,r.winner)+" 勝利":""}</span>${icon("right")}</button>`;
  }).reverse().join("")||"<p>まだ対戦がありません。</p>");
 }
 modal.addEventListener("cancel",e=>{if(busy)e.preventDefault();});
@@ -317,7 +317,7 @@ function settings(values=state,base=state){
  };
 }
 function detail(i){
- const m=current(), s=m.sets[i]||Score.emptySet(), r=Score.result(m), row=r.rows[i];
+ const m=current(), s=m.sets[i]||Score.emptySet(Draft.planned(m.rules,i,m.bo)), r=Score.result(m), row=r.rows[i];
  const section = gameParts(m).map((side,k)=>{
    const d=s.details?.[k], t=Number(s.first!==k), n=s.halves[k];
    return `<section class="half"><h3>${side}　${n===-1?"未入力":(m.rules?.scoring==="chairs"?n+"回吊り":m.rules?.scoring==="direct"?"直接入力":n+"人脱出")+"　"+row.halves[k].join(" : ")}</h3>
@@ -329,7 +329,7 @@ function detail(i){
  modal.dataset.detail=i;
 }
 function editSet(i){
- const m=current(), idx=selected??state.matches.length-1, s=structuredClone(m.sets[i]||Score.emptySet());
+ const m=current(), idx=selected??state.matches.length-1, s=structuredClone(m.sets[i]||Score.emptySet(Draft.planned(m.rules,i,m.bo)));
  const locked=m.bp && (i>Score.result(m).next && Score.result(m).next>=0 || !s.halves.some(n=>n>=0) && Draft.read(m,i).next);
  if(locked)return toast("先にBAN・PICKを完了してください。");
  const pending=!m.fixed&&m.bp && (s.halves[0]<0 || !!Draft.read(m,i).next);
@@ -372,7 +372,7 @@ function editSet(i){
  </details></section>`;
  }).join("");
  dialog(setName(m,i)+"　結果入力",`
- <div class="pair"><label>マップ<input ${m.bp?"readonly":""} name="map" maxlength="32" list="maps" value="${esc(s.map)}" placeholder="選択または入力"></label>
+ <div class="pair"><label>マップ<input ${m.bp||Draft.planned(m.rules,i,m.bo)?"readonly":""} name="map" maxlength="32" list="maps" value="${esc(s.map)}" placeholder="選択または入力"></label>
  ${m.fixed?`<div class="seriesProgress">${Score.goalLabel(m)}</div>`:`<label>前半の陣営<select ${m.bp?"disabled":""} name="first">${options(sideLabels(m.teams),s.first)}</select></label>`}</div>
  ${list("maps",maps)}${list("players",known.map(p=>p.name))}${list("chars",known.map(p=>p.char))}
  ${manual?`<p>${esc(Score.label(m.rules))}　空欄は未入力です。0点の場合も「0」を入力してください。</p>`:""}
@@ -393,7 +393,7 @@ function editSet(i){
    const entry={players,banS:f.get("bs"+k).trim(),banH:f.get("bh"+k).trim(),time:f.get("time"+k).trim()};
    return players.some(p=>p.name||p.char||p.out)||entry.banS||entry.banH||entry.time ? entry : null;
  });
- a.sets[i]={...s,first,map:normalizeMap(f.get("map").trim()),...scores,details};
+ a.sets[i]={...s,first,map:Draft.planned(m.rules,i,m.bo)||normalizeMap(f.get("map").trim()),...scores,details};
  delete a.sets[i].readScore;
  delete a.sets[i].autoSeats;
  if(first!==s.first || String(counts)!==String(s.halves)||String(scores.hunterScores)!==String(s.hunterScores)){delete a.decision;delete a.reason;}

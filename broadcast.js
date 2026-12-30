@@ -23,7 +23,7 @@ const Broadcast=(()=>{
   if(!m)return {i:0,k:0,sv:null,players:[],bans:[[],[]],maps:[],phase:"対戦開始待ち",last:"",wins:[0,0],total:[0,0],map:"",round:{},rows:[]};
   const r=Score.result(m);
   const i=r.next>=0?r.next:r.rows.findLastIndex(x=>x.status==="終了");
-  const s=m.sets[i]||Score.emptySet(),k=m.fixed?0:Number(s.halves[0]>=0);
+  const s=m.sets[i]||Score.emptySet(Draft.planned(m.rules,i,m.bo)),k=m.fixed?0:Number(s.halves[0]>=0);
   const a=m.bp?Draft.read(m,i):null;
   const first=a?(a.first??a.sidePlan):s.first,sv=first==null?null:first^k;
   const d=s.details?.[k],n=a?.next;
@@ -64,7 +64,7 @@ const Broadcast=(()=>{
   const {m,wins,total,sv,i,k,map,maps,players,bans,n,round,rows,phase,last}=f;
   const teamName=t=>m?.teams[t]||"―";
   const tagName=t=>`<div class="cteam t${t}"><strong class="${smaller(teamName(t),10)}">${line(teamName(t),17)}</strong>
-    <span>${total[t]} <small>PT</small></span><b>${wins[t]}</b></div>`;
+    <span>${total[t]} <small>PT</small></span><b>${Score.cumulative(m)?"":wins[t]}</b></div>`;
   const role=(t,label)=>`<div class="crole ${t==null?"":"t"+t}"><b>${label}</b><span>${t==null?"陣営未定":line(teamName(t),8)}</span></div>`;
   const focusing=(r,act)=>n?.role===r&&n.action===act;
   const sc=players.slice(0,4).filter(p=>p.char).length;
@@ -72,7 +72,7 @@ const Broadcast=(()=>{
   return `<div class="ctop">
    <div class="ctour"><small>IDENTITY V　 /　${m?"第 "+data.matches.length+" 対戦":"カスタム戦"}</small><b class="${smaller(data.title,11)}">${line(data.title,17)}</b></div>
    ${tagName(0)}
-   <div class="cset"><b>${m?setName(m,i):"対戦待機"}</b><span>${m?.fixed?"全"+m.bo+"試合":m?"BO"+m.bo+"　"+sides[k]:""}</span></div>
+   <div class="cset"><b>${m?setName(m,i):"対戦待機"}</b><span>${m?.fixed?"全"+m.bo+"試合":m?(m.pointsOnly?"全"+m.bo+"セット":"BO"+m.bo)+"　"+sides[k]:""}</span></div>
    ${tagName(1)}
    <div class="cmap">${picture(map)}<div><small>MAP PICK</small><b>${line(map||"選択待ち",12)}</b></div></div>
   </div>
@@ -109,8 +109,8 @@ const Broadcast=(()=>{
   const excluded=new Set(Draft.sources(rules,"maps",i,m.bo).map(j=>m.sets[j]?.map));
   const bans=a.entries.filter(x=>x.action==="BAN"&&x.role==="map").map(x=>x.value);
   const side=t=>`<div class="mapTeam club${t}">
-    <small>${a.mapTeam===t?"先攻　MAP PICK":m.fixed?"後攻":"後攻　陣営選択"}</small>
-    <b>${line(m.teams[t],14)}</b><span>${wins[t]} 勝　${total[t]} PT</span></div>`;
+    <small>${a.preset?(m.fixed?(t?"ハンター":"サバイバー"):a.mapTeam===t?"先攻":"後攻　陣営選択"):a.mapTeam===t?"先攻　MAP PICK":m.fixed?"後攻":"後攻　陣営選択"}</small>
+    <b>${line(m.teams[t],14)}</b><span>${Score.cumulative(m)?"":wins[t]+" 勝　"}${total[t]} PT</span></div>`;
   const turn=n?.role==="map"?"マップ "+n.action+(n.count>1?"　"+n.num+" / "+n.count:""):n?.role==="side"?"前半の陣営選択":"マップ決定　／　対戦待ち";
   const who=n?.role==="map"||n?.role==="side"?n.actor:a.mapTeam;
   const card=({name})=>{
@@ -133,7 +133,7 @@ const Broadcast=(()=>{
   const team=t=>`<div class="club${t}"><strong style="font-size:${Math.min(78,Math.floor(1240/Math.max(1,Array.from(upcoming[t]).length)))}px">${esc(upcoming[t])}</strong>${memberList(data,upcoming[t])}</div>`;
   return `<div class="castWaiting"><small>${line(data.title,32)}</small>
    <h2>${subtitle}</h2>
-   ${f.m?`<div class="waitingPoints">${f.done?"前の対戦　":""}${line(f.m.teams[0],14)}　<b>${f.total[0]} : ${f.total[1]}</b>　${line(f.m.teams[1],14)}　／　${f.m.fixed?Score.goalLabel(f.m):"セット "+f.wins[0]+" - "+f.wins[1]}</div>`:""}
+   ${f.m?`<div class="waitingPoints">${f.done?"前の対戦　":""}${line(f.m.teams[0],14)}　<b>${f.total[0]} : ${f.total[1]}</b>　${line(f.m.teams[1],14)}　／　${Score.cumulative(f.m)?Score.goalLabel(f.m):"セット "+f.wins[0]+" - "+f.wins[1]}</div>`:""}
    ${upcoming&&!f.judge&&!f.awaitingScore?`<section>${team(0)}<i>VS</i>${team(1)}</section>`:""}
    <p>${!f.done&&f.map&&!f.awaitingScore?esc(f.map)+"　／　":""}${f.done&&!upcoming?"次の対戦をお待ちください":f.awaitingScore?"結果を集計しています":f.judge?"しばらくお待ちください":"まもなく開始"}</p></div>`;
  }
@@ -164,6 +164,7 @@ const Broadcast=(()=>{
   if(showResult)return 4;
   if(f.done||f.judge||!f.m&&!f.scene&&data.upNext)return 6;
   // A map and side alone do not mean the game has left the lobby.
+  if(!f.scene&&a?.preset&&a.first!=null&&f.n)return 2;
   if(f.lobby)return a&&!f.k?8:6;
   if(!f.scene&&a&&!f.k&&!started)return 8;
   return f.scene||(f.m&&!started?6:f.n?2:1);
@@ -172,7 +173,7 @@ const Broadcast=(()=>{
   const {m,wins,total,i,k,map,rows}=f;
   const draws=rows.filter(r=>r.status==="終了"&&r.pts[0]===r.pts[1]).length;
   const corner=t=>`<div class="onScore club${t}"><div class="onFlag"></div>
-   <div><b class="${smaller(m?.teams[t],6)}">${line(m?.teams[t]||"―",10)}</b><small>${m?.fixed?(m.goalTeam===t?"目標 "+Number(m.goal)+" PT":t?"HUNTER":"SURVIVORS"):`W ${wins[t]}　 D ${draws}`}</small></div>
+   <div><b class="${smaller(m?.teams[t],6)}">${line(m?.teams[t]||"―",10)}</b><small>${m?.fixed?(m.goalTeam===t?"目標 "+Number(m.goal)+" PT":t?"HUNTER":"SURVIVORS"):m?.pointsOnly?"合計ポイント":`W ${wins[t]}　 D ${draws}`}</small></div>
    <strong class="${smaller(total[t],3)}">${total[t]}</strong></div>`;
   return corner(0)+corner(1)+`<div class="onTitle">${line(data.title,17)}<small>${m?"MATCH "+pad(data.matches.length)+"　/　"+Score.format(m):"対戦待機"}</small></div>
    <div class="onRound">${m?stageName(m,i,k):"対戦開始待ち"}<b>${line(map||"マップ未定",12)}</b></div>
@@ -204,7 +205,7 @@ const Broadcast=(()=>{
   const side=sv??0,hu=1-side;
   function lineupTeam(t){
    const draws=rows.filter(row=>row.status==="終了"&&row.pts[0]===row.pts[1]).length;
-   return `<div class="onTeam club${t}"><b>${names(sv==null?null:t)}</b><span>${wins[t]} 勝　${draws} 分　${f.total[t]} PT</span></div>`;
+   return `<div class="onTeam club${t}"><b>${names(sv==null?null:t)}</b><span>${Score.cumulative(m)?"":wins[t]+" 勝　"+draws+" 分　"}${f.total[t]} PT</span></div>`;
   }
   function portrait(p,j){
    const name=p?.char,focus=n?.action==="PICK"&&
@@ -223,7 +224,7 @@ const Broadcast=(()=>{
    let rows=f.localPrior||[];
    if(m?.bp){
     if(sv==null)return "";
-    rows=Draft.sources(m.rules||Draft.base(),"global",i,m.bo).map(j=>{
+    rows=Draft.sources(m.rules||Draft.base(),Draft.globalKey(role),i,m.bo).map(j=>{
      const s=m.sets[j],half=Number(s?.first!==team)^(role==="hunter"?1:0);
      return {set:j+1,chars:(s?.details?.[half]?.players||[]).map(p=>p?.char)};
     });
@@ -239,7 +240,7 @@ const Broadcast=(()=>{
   if(scene!==8){
    const team=(t,role)=>`<div class="bpTeam club${t}">
     <div><small>${role}</small><b class="${smaller(m?.teams[t],10)}">${names(sv==null?null:t)}</b></div>
-    <span>${m?.fixed&&m.goalTeam===t?"目標 "+Number(m.goal):wins[t]+" 勝"}</span><strong>${f.total[t]}</strong><small>PT</small></div>`;
+    <span>${m?.fixed&&m.goalTeam===t?"目標 "+Number(m.goal):Score.cumulative(m)?"累計":wins[t]+" 勝"}</span><strong>${f.total[t]}</strong><small>PT</small></div>`;
    const actor=n?.actor===side?"survivor":n?.actor===hu?"hunter":"";
    const slots=(team,role,count,values)=>`<div class="bpBans club${team}">${banRow(values,role,count,n?.role===role&&n.action==="BAN",true)}</div>`;
    return `<div class="bpStage" data-turn="${actor}">
@@ -281,9 +282,9 @@ const Broadcast=(()=>{
   const rate=m?.rules?.scoring==="chairs"?m.rules.chairValue:null;
   const team=t=>`<div class="onResultTeam club${t}"><strong>${done?(winner<0?"DRAW":winner===t?"WIN":"LOSE"):""}</strong>
     <b class="${smaller(m?.teams[t],7)}">${line(m?.teams[t]||"―",16)}</b>
-    <span>${m?.fixed?(t?"HUNTER":"SURVIVORS"):wins[t]+" セット獲得"}</span><strong class="${smaller(total[t],3)}">${total[t]}</strong><small>${rate?`吊り ${total[t]/rate} 回 × ${Number(rate)} 点`:"合計ポイント"}</small></div>`;
+    <span>${m?.fixed?(t?"HUNTER":"SURVIVORS"):m?.pointsOnly?"合計点戦":wins[t]+" セット獲得"}</span><strong class="${smaller(total[t],3)}">${total[t]}</strong><small>${rate?`吊り ${total[t]/rate} 回 × ${Number(rate)} 点`:"合計ポイント"}</small></div>`;
   const played=rows.filter(row=>row.status==="終了"||row.status==="進行中");
-  return `<div class="onResults"><div class="onHeading">${done?"試合結果":f.awaitingScore?"試合成績　集計中":f.returning?"試合成績":"途中経過"} <small>${line(data.title,26)}　 /　 MATCH ${pad(data.matches.length)}${m?.fixed?"　／　"+Score.goalLabel(m):""}</small></div>
+  return `<div class="onResults"><div class="onHeading">${done?"試合結果":f.awaitingScore?"試合成績　集計中":f.returning?"試合成績":"途中経過"} <small>${line(data.title,26)}　 /　 MATCH ${pad(data.matches.length)}${Score.cumulative(m)?"　／　"+Score.goalLabel(m):""}</small></div>
    ${team(0)}<div class="onList ${played.length>4?"long":""}">
     ${played.map(({halves,pts},j)=>`<div class="onRow">${picture(m.sets[j].map)}
      <b class="${smaller(pts[0],3)}">${pts[0]}</b><div><strong>${setName(m,j)}　${line(m.sets[j].map||"―",11)}</strong>
